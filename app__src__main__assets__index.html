@@ -1179,7 +1179,7 @@ async function play(se,ep){
     $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("");
     if(window.Android&&Android.playNative){
       let subs=[];try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}
-      Android.playNative(JSON.stringify({title:$("#pt").textContent,path:v.detailPath,movie:!se,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
+      Android.playNative(JSON.stringify({title:$("#pt").textContent,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
       window.__resumeAt=0;done();return;
     }
     ensurePl();setSrc(0);
