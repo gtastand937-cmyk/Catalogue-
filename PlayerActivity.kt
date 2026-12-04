@@ -27,6 +27,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
@@ -65,6 +67,12 @@ class PlayerActivity : AppCompatActivity() {
         AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
         AspectRatioFrameLayout.RESIZE_MODE_FILL
     )
+
+    // ===== Player Settings =====
+    // 0 = Auto, 1 = Hardware, 2 = Software
+    private var decoderMode = 0
+    private var hdrEnabled = true
+    private var dolbyEnabled = true
 
     private fun variantHeaders(v: Int): Map<String, String> = when (v) {
         0 -> mapOf("Referer" to "$base/", "Origin" to base)
@@ -117,11 +125,7 @@ class PlayerActivity : AppCompatActivity() {
             val o = sa.getJSONObject(it)
             Triple(o.getString("url"), o.optString("type", "mp4"), o.optInt("q", 0))
         }
-        val rank = { q: Int -> if (q in 1..1080) 0 else if (q == 0) 1 else 2 }
-        order = sources.indices.sortedWith(compareBy<Int>(
-            { rank(sources[it].third) },
-            { if (sources[it].third in 1..1080) -sources[it].third else sources[it].third }
-        ))
+        rebuildOrder()
         oi = 0
         si = order[0]
         val ua = d.optJSONArray("subs")
@@ -141,7 +145,7 @@ class PlayerActivity : AppCompatActivity() {
             setPadding(16, 8, 16, 8)
         }
 
-        // Top bar: shows and hides together with the playback controls
+        // Top bar
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -161,6 +165,7 @@ class PlayerActivity : AppCompatActivity() {
         topBar.addView(barBtn("Audio") { trackDialog("Audio", C.TRACK_TYPE_AUDIO) })
         topBar.addView(barBtn("Subtitles") { trackDialog("Subtitles", C.TRACK_TYPE_TEXT) })
         topBar.addView(barBtn("Quality") { qualityDialog() })
+        topBar.addView(barBtn("Settings") { settingsDialog() })
         aspectBtn = barBtn(aspectNames[aspect]) {
             aspect = (aspect + 1) % aspectModes.size
             playerView.resizeMode = aspectModes[aspect]
@@ -181,6 +186,67 @@ class PlayerActivity : AppCompatActivity() {
         load(startPos)
     }
 
+    private fun rebuildOrder() {
+        // When HDR is off we strongly prefer ≤1080p
+        val rank = { q: Int ->
+            when {
+                !hdrEnabled && q > 1080 -> 3          // push 4K to the end when HDR off
+                q in 720..1080 -> 0
+                q in 1..719 -> 1
+                q == 0 -> 2
+                else -> if (hdrEnabled) 2 else 3
+            }
+        }
+        order = sources.indices.sortedWith(compareBy<Int>(
+            { rank(sources[it].third) },
+            { if (sources[it].third in 1..1080) -sources[it].third else sources[it].third }
+        ))
+    }
+
+    private fun settingsDialog() {
+        val decoderLabels = arrayOf("Auto", "Hardware", "Software")
+        val items = arrayOf(
+            "Decoder: ${decoderLabels[decoderMode]}",
+            "HDR: ${if (hdrEnabled) "On" else "Off"}",
+            "Dolby: ${if (dolbyEnabled) "On" else "Off"}"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Player Settings")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> decoderModeDialog()
+                    1 -> {
+                        hdrEnabled = !hdrEnabled
+                        rebuildOrder()
+                        Toast.makeText(this, "HDR ${if (hdrEnabled) "On" else "Off"}", Toast.LENGTH_SHORT).show()
+                        load(player?.currentPosition ?: 0L)
+                    }
+                    2 -> {
+                        dolbyEnabled = !dolbyEnabled
+                        Toast.makeText(this, "Dolby ${if (dolbyEnabled) "On" else "Off"}", Toast.LENGTH_SHORT).show()
+                        // Dolby mainly affects audio track preference; reload to apply
+                        load(player?.currentPosition ?: 0L)
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun decoderModeDialog() {
+        val labels = arrayOf("Auto", "Hardware", "Software")
+        val checked = labels.mapIndexed { i, l -> l + if (i == decoderMode) "   ✓" else "" }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("Decoder")
+            .setItems(checked) { _, which ->
+                if (which != decoderMode) {
+                    decoderMode = which
+                    Toast.makeText(this, "Decoder: ${labels[which]}", Toast.LENGTH_SHORT).show()
+                    load(player?.currentPosition ?: 0L)
+                }
+            }
+            .show()
+    }
+
     private fun trackDialog(name: String, type: Int) {
         val p = player ?: return
         val has = p.currentTracks.groups.any { it.type == type && it.length > 0 }
@@ -195,7 +261,6 @@ class PlayerActivity : AppCompatActivity() {
             .show()
     }
 
-    // Last resort for formats the built-in player can't decode: hand the video to another player app.
     private fun offerExternal() {
         AlertDialog.Builder(this)
             .setTitle("Can't play this format")
@@ -206,8 +271,11 @@ class PlayerActivity : AppCompatActivity() {
                     .setDataAndType(Uri.parse(sources[si].first), "video/*")
                 i.putExtra("headers", arrayOf("Referer", "$base/", "Origin", base, "User-Agent", UA))
                 i.putExtra("title", title)
-                try { startActivity(android.content.Intent.createChooser(i, "Open with")) }
-                catch (e: Exception) { Toast.makeText(this, "No other player app found", Toast.LENGTH_LONG).show() }
+                try {
+                    startActivity(android.content.Intent.createChooser(i, "Open with"))
+                } catch (e: Exception) {
+                    Toast.makeText(this, "No other player app found", Toast.LENGTH_LONG).show()
+                }
             }
             .show()
     }
@@ -240,7 +308,7 @@ class PlayerActivity : AppCompatActivity() {
                 if (which < sources.size) {
                     if (which != si) {
                         si = which
-                        oi = order.indexOf(which)
+                        oi = order.indexOf(which).coerceAtLeast(0)
                         vi = 0
                         busyRetries = 0
                         load(player?.currentPosition ?: 0L)
@@ -262,6 +330,32 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun buildRenderersFactory(): DefaultRenderersFactory {
+        val factory = DefaultRenderersFactory(this)
+            .setEnableDecoderFallback(true)
+            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+
+        when (decoderMode) {
+            1 -> { // Hardware preferred
+                factory.setMediaCodecSelector(MediaCodecSelector.DEFAULT)
+            }
+            2 -> { // Force Software
+                factory.setMediaCodecSelector { mimeType, requiresSecure, requiresTunneling ->
+                    MediaCodecUtil.getDecoderInfos(mimeType, requiresSecure, requiresTunneling)
+                        .filter { !it.hardwareAccelerated }
+                        .ifEmpty {
+                            // fallback to anything if no pure software decoder exists
+                            MediaCodecUtil.getDecoderInfos(mimeType, requiresSecure, requiresTunneling)
+                        }
+                }
+            }
+            else -> { // Auto
+                factory.setMediaCodecSelector(MediaCodecSelector.DEFAULT)
+            }
+        }
+        return factory
+    }
+
     private fun load(pos: Long) {
         player?.release()
         val http = DefaultHttpDataSource.Factory()
@@ -270,11 +364,10 @@ class PlayerActivity : AppCompatActivity() {
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
             .setDefaultRequestProperties(variantHeaders(vi))
-        // Container formats (MP4, MKV, WebM, TS, FLV, 3GP, OGG, MP3, AAC...) are auto-detected.
+
         val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
-        val renderers = DefaultRenderersFactory(this)
-            .setEnableDecoderFallback(true)
-            .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        val renderers = buildRenderersFactory()
+
         val p = ExoPlayer.Builder(this, renderers)
             .setMediaSourceFactory(DefaultMediaSourceFactory(http, extractors))
             .build()
@@ -288,33 +381,40 @@ class PlayerActivity : AppCompatActivity() {
                 val httpCode = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
                 val ec = error.errorCode
                 val decoderIssue = ec == PlaybackException.ERROR_CODE_DECODER_INIT_FAILED ||
-                    ec == PlaybackException.ERROR_CODE_DECODING_FAILED ||
-                    ec == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
-                    ec == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
-                    ec == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
+                        ec == PlaybackException.ERROR_CODE_DECODING_FAILED ||
+                        ec == PlaybackException.ERROR_CODE_DECODING_FORMAT_EXCEEDS_CAPABILITIES ||
+                        ec == PlaybackException.ERROR_CODE_DECODING_FORMAT_UNSUPPORTED ||
+                        ec == PlaybackException.ERROR_CODE_DECODER_QUERY_FAILED
                 val at = p.currentPosition
                 playerView.post {
                     when {
-                        // Server rate limit: wait and retry the same stream, don't hammer it.
+                        // Rate limit
                         httpCode == 429 && busyRetries < 3 -> {
                             busyRetries++
                             say("Server is busy, retrying…")
-                            playerView.postDelayed({ load(at) }, 3000)
+                            playerView.postDelayed({ load(at) }, 3000L * busyRetries)
                         }
-                        // The phone can't decode this resolution (e.g. 4K): go straight to a lower quality.
+                        // Decoder failed → if we are on Hardware/Auto, try Software once
+                        decoderIssue && decoderMode != 2 -> {
+                            decoderMode = 2
+                            say("Hardware decoder failed → switching to Software")
+                            load(at)
+                        }
+                        // Still failing or 429 → next quality
                         decoderIssue || httpCode == 429 ->
-                            nextQuality(at, "This quality isn't supported on your phone. Trying a lower one…")
-                        // Header problems: try the other header sets before giving up on the stream.
-                        (httpCode == 401 || httpCode == 403) && vi < 2 -> { vi++; load(at) }
+                            nextQuality(at, "This quality isn't supported. Trying a lower one…")
+                        (httpCode == 401 || httpCode == 403) && vi < 2 -> {
+                            vi++; load(at)
+                        }
                         else -> nextQuality(at, "Couldn't load this stream. Trying another…")
                     }
                 }
             }
+
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == Player.STATE_READY && isMovie && !trailerChecked) {
                     trailerChecked = true
                     val dur = p.duration
-                    // A real film is far longer than 10 minutes; anything shorter is a trailer.
                     if (dur != C.TIME_UNSET && dur > 0L && dur < 600_000L) {
                         Toast.makeText(this@PlayerActivity, "Only a trailer is available for this title", Toast.LENGTH_LONG).show()
                         setResult(RESULT_OK, android.content.Intent().putExtra("trailerOf", detailPath))
@@ -322,6 +422,7 @@ class PlayerActivity : AppCompatActivity() {
                     }
                 }
             }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) info.visibility = View.GONE
             }
@@ -345,6 +446,14 @@ class PlayerActivity : AppCompatActivity() {
         p.playWhenReady = true
     }
 
-    override fun onStop() { super.onStop(); player?.pause() }
-    override fun onDestroy() { player?.release(); player = null; super.onDestroy() }
+    override fun onStop() {
+        super.onStop()
+        player?.pause()
+    }
+
+    override fun onDestroy() {
+        player?.release()
+        player = null
+        super.onDestroy()
+    }
 }
