@@ -656,39 +656,16 @@ button:focus-visible,a:focus-visible,input:focus-visible{
 </div></div>
 
 <script>
-const CATALOG=[
-  {title:"Trending",filter:"4",path:"/"},
-  {title:"Cinema",filter:"5",path:"/newWeb/movie"},
-  {title:"Kids",kids:true,shelves:[
-    {label:"Cartoons",search:"Cartoon"},
-    {label:"Animated movies",search:"Animation"},
-    {label:"Kids shows",search:"Kids cartoon series"},
-    {label:"Family adventures",search:"Animated family"}
-  ]},
-  {title:"Indian",shelves:[
-    {label:"Indian dramas",search:"Indian drama"},
-    {label:"Indian shows",search:"Indian web series"},
-    {label:"Indian movies",search:"Indian movies"},
-    {label:"Hindi hits",search:"Hindi"}
-  ]},
-  {title:"K-Dramas",search:"Korean drama"},
-  {title:"T-Dramas",search:"Thai drama"},
-  {title:"C-Dramas",search:"Chinese drama"},
-  {title:"J-Dramas",search:"Japanese drama"},
-  {title:"Bollywood",search:"Bollywood"},
-  {title:"Hollywood",search:"Hollywood"},
-  {title:"TV Shows",search:"TV series"},
-  {title:"Anime",search:"Anime"},
-  {title:"Family",search:"Family"}
-];
+const NUVIO_BASE="https://catalog.nuvio.tv/%7B%22language%22%3A%22en-US%22%2C%22region%22%3A%22IN%22%7D";
+const NUVIO_MANIFEST=NUVIO_BASE+"/manifest.json";
 const DEF={wp:"",mp:"",base:"https://officialmoviebox.com",proxy:"https://worker.zendax.me/api/moviebox?url={url}"};
 const $=s=>document.querySelector(s);
 let cfg={...DEF};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem("cfg2")||"{}"))}catch(e){}
-let cur=CATALOG[0],page=1,items=[],busy=false,end=false,mode="cat";
+let CATALOG=[],cur=null,skip=0,items=[],busy=false,end=false,mode="cat",MANIFEST=null;
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
-// ---- network: direct -> configured proxy -> public CORS proxy ----
+// ---- network: native Android.httpGet -> direct -> proxy ----
 let LOG=[];
 const API_HEADERS={"x-client-info":JSON.stringify({timezone:"Asia/Colombo"}),"x-source":""};
 const NAT=typeof Android!=="undefined"&&Android.httpGet;
@@ -718,12 +695,8 @@ async function get(url,extraHeaders={}){
   }
   throw last||new Error("Network error");
 }
-function poster(v,w=1600){
-  if(!v)return"";
-  try{const u=new URL(v);if(u.hostname.endsWith(".aoneroom.com"))u.searchParams.set("x-oss-process","image/resize,w_"+w+",limit_1");return u.toString()}catch(e){return v}
-}
 
-// ---- Nuxt data decoder (from utils.ts) ----
+// ---- Nuxt data decoder (used only when resolving MovieBox stream pages) ----
 function nuxt(html){
   const d=new DOMParser().parseFromString(html,"text/html").getElementById("__NUXT_DATA__");
   if(!d)return null;
@@ -755,47 +728,55 @@ function findDetail(v,seen=new Set()){
   return null;
 }
 
-
 // ---- strict adult-content screening ----
-// Filters titles and metadata carrying adult/18+ labels or explicit-content signals.
-// External catalogue metadata can be incomplete or inaccurate, so no third-party
-// catalogue filter can honestly guarantee that every unsuitable item is identified.
-let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){} // Adult lock: ON by default
+let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){}
 const STRICT_GENRE=/\b(romance|erotic|erotica|adult|sexploitation|mature|softcore|hentai|ecchi|nudity|porn|18\+|tv-ma|nc-17|unrated|steamy|sensual)\b/i;
-const KIDS_GENRE=/\b(animation|animated|family|kids|children|cartoon)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
 const askPin=()=>!PIN||prompt("Enter parental PIN")===PIN;
-const VC=(()=>{try{return JSON.parse(localStorage.getItem("vc2")||"{}")}catch(e){return{}}})();
-const nrm=t=>String(t||"").toLowerCase().replace(/\s*[\[(].*?[\])]\s*/g," ").replace(/[^a-z0-9]+/g," ").trim();
+const VC=(()=>{try{return JSON.parse(localStorage.getItem("vc3")||"{}")}catch(e){return{}}})();
+const nrm=t=>String(t||"").toLowerCase().replace(/\s*,?\s*season\s*\d+.*$/i,"").replace(/\s*[\[(].*?[\])]\s*/g," ").replace(/[^a-z0-9]+/g," ").trim();
 const ITUNES_BAD_RATING=/^(?:nc[\s-]?17|tv[\s-]?ma|r|explicit|unrated|18\+?|adults?\s+only)$/i;
-// Key-free public rating check (iTunes Search API) + optional TMDB check if API key is set.
+const ADULT_QUERY=/\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|erotica|hentai|ecchi|explicit|hardcore|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated)\b/i;
+const ADULT_RATING=/^(?:16\+|17\+|18\+?|r18|nc[\s-]?17|tv[\s-]?ma|xxx|r|adults?\s+only|not\s+for\s+minors)$/i;
+const RATING_KEYS=/^(rating|agerating|contentrating|maturityrating|certification|classification|parentalrating)$/i;
+let HIDDEN=new Set();try{HIDDEN=new Set(JSON.parse(localStorage.getItem("hidden1")||"[]"))}catch(e){}
+
 async function tmdbBad(title){
   const k=nrm(title);if(!k)return false;if(k in VC)return VC[k]==="bad";
   let bad=false,checked=false;
   if(TMDB){
-    try{const r=await fetch("https://api.themoviedb.org/3/search/multi?include_adult=true&query="+encodeURIComponent(k)+"&api_key="+encodeURIComponent(TMDB));
-      if(r.ok){checked=true;const j=await r.json();
-        bad=(j.results||[]).some(x=>x.media_type!=="person"&&x.adult===true&&nrm(x.title||x.name)===k);
-      }
+    try{const j=JSON.parse(await get("https://api.themoviedb.org/3/search/multi?include_adult=true&query="+encodeURIComponent(k)+"&api_key="+encodeURIComponent(TMDB)));
+      checked=true;
+      bad=(j.results||[]).some(x=>x.media_type!=="person"&&x.adult===true&&nrm(x.title||x.name)===k);
     }catch(e){}
   }
   if(!bad){
-    try{const r=await fetch("https://itunes.apple.com/search?term="+encodeURIComponent(k)+"&entity=movie,tvSeason&limit=5");
-      if(r.ok){checked=true;const j=await r.json();
-        bad=(j.results||[]).some(x=>{
-          const t=nrm(x.trackName||x.collectionName);
-          if(t!==k)return false;
-          const adv=String(x.contentAdvisoryRating||"").trim();
-          const gen=String(x.primaryGenreName||"");
-          const desc=String(x.longDescription||x.shortDescription||"");
-          return ITUNES_BAD_RATING.test(adv)||STRICT_GENRE.test(gen)||ADULT_QUERY.test(desc);
-        });
+    try{const j=JSON.parse(await get("https://itunes.apple.com/search?term="+encodeURIComponent(k)+"&media=all&entity=movie,tvSeason&limit=8"));
+      checked=true;
+      bad=(j.results||[]).some(x=>{
+        const t=nrm(x.trackName||x.collectionName);
+        if(t!==k)return false;
+        const adv=String(x.contentAdvisoryRating||"").trim();
+        const gen=String(x.primaryGenreName||"");
+        const desc=String(x.longDescription||x.shortDescription||"");
+        return ITUNES_BAD_RATING.test(adv)||STRICT_GENRE.test(gen)||ADULT_QUERY.test(desc);
+      });
+    }catch(e){}
+  }
+  if(!bad){
+    try{const j=JSON.parse(await get("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(k)));
+      if(j&&j.name){checked=true;
+        if(nrm(j.name)===k){
+          const gen=(j.genres||[]).join(",");
+          const sum=String(j.summary||"");
+          if(STRICT_GENRE.test(gen)||ADULT_QUERY.test(sum))bad=true;
+        }
       }
     }catch(e){}
   }
   if(!checked)return false;
-  VC[k]=bad?"bad":"ok";try{localStorage.setItem("vc2",JSON.stringify(VC))}catch(e){}
+  VC[k]=bad?"bad":"ok";try{localStorage.setItem("vc3",JSON.stringify(VC))}catch(e){}
   return bad;
 }
 async function verifyCards(arr){
@@ -803,208 +784,164 @@ async function verifyCards(arr){
   const run=async()=>{while(i<arr.length){const x=arr[i++];if(await tmdbBad(x.title))document.querySelectorAll('[data-i="'+items.indexOf(x)+'"]').forEach(n=>{const sh=n.closest(".shelf");n.remove();if(sh&&!sh.querySelector(".c"))sh.remove()})}};
   await Promise.all([run(),run(),run(),run()]);
 }
-let HIDDEN=new Set();try{HIDDEN=new Set(JSON.parse(localStorage.getItem("hidden1")||"[]"))}catch(e){}
-const ADULT_QUERY = /\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|hentai|ecchi|explicit|hardcore|sex(?:ual)?\s*(?:content|film|video)|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated|18plus)\b/i;
-const ADULT_RATING = /^(?:16\+|17\+|18\+?|r18|nc[\s-]?17|tv[\s-]?ma|xxx|r|adults?\s+only|not\s+for\s+minors)$/i;
-const KIDS_UNSAFE = /\b(horror|slasher|gore|murder|killer|erotic|thriller|crime|zombie|serial\s*killer|revenge|violent|bloody|haunted|ghost|demon|torture)\b/i;
-const KIDS_RATING = /^(?:13\+|14\+|15\+|16\+|17\+|pg[\s-]?13|tv[\s-]?14|r|nc[\s-]?17|tv[\s-]?ma|18\+?)$/i;
-function isKidsSafe(rec,detail){
-  const kg=genreText(rec); if(kg.trim()?!KIDS_GENRE.test(kg):detail)return false; // genre must be Animation/Family/Kids; unknown genre is rejected when opening a title
-  const txt=[rec.title,rec.name,rec.description,rec.genre,rec.genres,rec.tags,rec.label,rec.html,rec.alt].flat().filter(v=>v!=null).map(String).join(' ');
-  if(KIDS_UNSAFE.test(txt))return false;
-  for(const k of ['rating','ageRating','contentRating','maturityRating','certification','classification','parentalRating']){if(rec[k]!=null&&KIDS_RATING.test(String(rec[k]).trim()))return false}
-  return true;
-}
-const RATING_KEYS = /^(rating|agerating|contentrating|maturityrating|certification|classification|parentalrating)$/i;
-function hasAdultSignal(value, depth=0, seen=new Set()){
-  if(value==null || depth>7) return false;
-  if(typeof value==="string" || typeof value==="number"){
+function hasAdultSignal(value,depth=0,seen=new Set()){
+  if(value==null||depth>7)return false;
+  if(typeof value==="string"||typeof value==="number"){
     const s=String(value).trim();
-    return ADULT_QUERY.test(s) || ADULT_RATING.test(s);
+    return ADULT_QUERY.test(s)||ADULT_RATING.test(s);
   }
-  if(typeof value!=="object" || seen.has(value)) return false;
+  if(typeof value!=="object"||seen.has(value))return false;
   seen.add(value);
   for(const [key,val] of Object.entries(value)){
-    if(RATING_KEYS.test(key) && val!=null && ADULT_RATING.test(String(val).trim())) return true;
-    if(/genre|tag|label|title|description|content|rating|classif|category/i.test(key) && hasAdultSignal(val,depth+1,seen)) return true;
-    if(typeof val==="object" && hasAdultSignal(val,depth+1,seen)) return true;
+    if(RATING_KEYS.test(key)&&val!=null&&ADULT_RATING.test(String(val).trim()))return true;
+    if(/genre|tag|label|title|name|description|content|rating|classif|category/i.test(key)&&hasAdultSignal(val,depth+1,seen))return true;
+    if(typeof val==="object"&&hasAdultSignal(val,depth+1,seen))return true;
   }
   return false;
 }
 function isAllowedTitle(record,detail){
-  // Keep normal catalogue items visible, but remove titles whose available
-  // metadata contains clear adult/explicit indicators. Missing ratings alone
-  // are not treated as proof that a title is adult.
-  if(!record) return false;
-  if(STRICT && (record.adult===true || record.isAdult===true || record.is_adult===true)) return false;
-  const hk=String(record.detailPath||(record.link||"").replace("/moviesDetail/",""));
-  if(hk&&HIDDEN.has(hk)) return false;
-  if(!STRICT) return true;
-  if(hasAdultSignal(record)) return false;
-  if(STRICT){
-    // Fail-closed: titles without verifiable genre/description, or with romance/mature genres, are hidden.
-    const g=genreText(record);
-    // Cards from search often carry no metadata, so they pass here; the detail page (detail=true) must verify.
-    if(detail && !g.trim() && !String(record.description||"").trim()) return false;
-    if(STRICT_GENRE.test(g)) return false;
-  }
-
-  const adultGenre = /\b(adult|erotic|porn(?:ography)?|hentai|ecchi|uncensored|explicit|hardcore|xxx|18\s*\+|r18|nc[\s-]?17|tv[\s-]?ma|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated|18plus)\b/i;
-  const textFields = [
-    record.title, record.name, record.description, record.genre,
-    record.genres, record.tags, record.label, record.contentRating,
-    record.ageRating, record.classification, record.parentalRating
-  ];
-  return !textFields.some(value => {
-    if(Array.isArray(value)) return value.some(v => adultGenre.test(String(v)));
-    return value != null && adultGenre.test(String(value));
-  });
+  if(!record)return false;
+  const hk=String(record.id||record.detailPath||"");
+  if(hk&&HIDDEN.has(hk))return false;
+  if(!STRICT)return true;
+  if(record.adult===true||record.isAdult===true||record.is_adult===true)return false;
+  if(hasAdultSignal(record))return false;
+  const g=genreText(record);
+  if(detail&&!g.trim()&&!String(record.description||"").trim())return false;
+  if(STRICT_GENRE.test(g))return false;
+  return true;
 }
-const BLOCKED_SEARCH = /\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|hentai|ecchi|explicit|hardcore|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated|18plus)\b/i;
+const BLOCKED_SEARCH=ADULT_QUERY;
 
-// ---- catalogue ----
-function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${c.title}</button>`).join("")}
+// ---- Nuvio Stremio catalogue ----
+function supportsSearch(cat){
+  return (cat.extra&&cat.extra.some(e=>e.name==="search"))||(cat.extraSupported&&cat.extraSupported.includes("search"));
+}
+function requiresExtra(cat){
+  return !!(cat.extra&&cat.extra.some(e=>e.isRequired));
+}
+async function initCatalog(){
+  if(CATALOG.length)return;
+  try{
+    MANIFEST=JSON.parse(await get(NUVIO_MANIFEST));
+    const all=Array.isArray(MANIFEST.catalogs)?MANIFEST.catalogs:[];
+    CATALOG=all.filter(c=>!requiresExtra(c)).map(c=>({
+      id:c.id,
+      type:c.type,
+      title:c.name?`${c.name}${c.type==="series"&&!/series|show|tv/i.test(c.name)?" (Series)":c.type==="movie"&&!/movie|film/i.test(c.name)?" (Movies)":""}`:c.id,
+      rawName:c.name||c.id,
+      extra:c.extra||[],
+      extraSupported:c.extraSupported||[]
+    }));
+    if(!CATALOG.length)throw new Error("No browsable catalogs in manifest");
+    cur=CATALOG[0];
+    tabs();
+    load();
+  }catch(err){
+    $("#shelves").innerHTML=`<div class="msg">Couldn't load Nuvio catalogue.<br><small>${esc(err.message||"Network error")}</small><br><button onclick="CATALOG=[];initCatalog()">Retry</button></div>`;
+  }
+}
+function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${esc(c.title)}</button>`).join("")}
 $("#tabs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;cur=CATALOG[i];mode="cat";$("#q").value="";tabs();reset()};
-function reset(){page=1;items=[];end=false;$("#grid").innerHTML="";$("#shelves").innerHTML="";$("#spotlight").hidden=true;$("#more").hidden=true;load()}
+function reset(){skip=0;items=[];end=false;$("#grid").innerHTML="";$("#shelves").innerHTML="";$("#spotlight").hidden=true;$("#more").hidden=true;load()}
 
-// ---- availability: hide titles that have no playable stream ----
-const AV=(()=>{try{return JSON.parse(localStorage.getItem("av2")||"{}")}catch(e){return{}}})();
-const saveAV=()=>{try{localStorage.setItem("av2",JSON.stringify(AV))}catch(e){}};
-const pathOf=x=>String(x.link||"").replace("/moviesDetail/","");
-const noStream=x=>{const a=AV[pathOf(x)];return !!(a&&a.v===0&&Date.now()-a.t<432e5)};
-const tooShort=r=>{const L=sources(r);return L.length>0&&L.every(x=>{const d=Number(x.duration);return d>0&&d<600})};
-async function hasStream(x){
-  const dp=pathOf(x),c=AV[dp];if(c&&Date.now()-c.t<432e5)return c.v===1;
-  let ok=true,known=false;
-  try{
-    const v=await resolvePlaybackSubject({detailPath:dp});
-    if(v&&v.subjectId){
-      let r=await requestPlay(v,false);
-      if(r&&!good(r))r=await requestPlay(v,true,1,1)||r;
-      if(r){known=true;ok=good(r)&&!tooShort(r)}
-    }
-  }catch(e){ok=true;known=false}
-  if(known){AV[dp]={v:ok?1:0,t:Date.now()};saveAV()}
-  return ok;
+function mapMetaCard(m,fallbackType){
+  const type=m.type||fallbackType||"movie";
+  return {
+    id:m.id,
+    type,
+    title:m.name||m.title||"",
+    image:m.poster||m.background||"",
+    background:m.background||m.poster||"",
+    genres:m.genres||[],
+    description:m.description||"",
+    releaseInfo:m.releaseInfo||"",
+    imdbRating:m.imdbRating||""
+  };
 }
-let AVQ=[],AVRUN=0;
-async function avPump(){
-  while(AVRUN<3&&AVQ.length){
-    const x=AVQ.shift();AVRUN++;
-    hasStream(x).then(ok=>{
-      if(ok)return;
-      const idx=items.indexOf(x);
-      document.querySelectorAll('[data-i="'+idx+'"]').forEach(n=>{const sh=n.closest(".shelf");n.remove();if(sh&&!sh.querySelector(".c"))sh.remove()});
-    }).finally(()=>{AVRUN--;avPump()});
-  }
-}
-const avObs=("IntersectionObserver" in window)?new IntersectionObserver(es=>es.forEach(e=>{
-  if(!e.isIntersecting)return;avObs.unobserve(e.target);
-  const x=items[Number(e.target.dataset.i)];if(x){AVQ.push(x);avPump()}
-}),{rootMargin:"500px"}):null;
-function verifyAvail(arr){
-  arr.forEach(x=>{const idx=items.indexOf(x);document.querySelectorAll('[data-i="'+idx+'"]').forEach(n=>{if(avObs)avObs.observe(n);else{AVQ.push(x);avPump()}})});
-}
-// Called by the native player when a "movie" turns out to be only a short trailer
-window.__trailerOnly=p=>{
-  AV[p]={v:0,t:Date.now()+2.5e9};saveAV();
-  try{if($("#det").classList.contains("open"))history.back()}catch(e){}
-  setTimeout(()=>{reset();const t=document.createElement("div");t.textContent="That title only has a trailer, so it was removed.";t.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:14px;z-index:99999;font:600 14px system-ui;text-align:center";document.body.appendChild(t);setTimeout(()=>t.remove(),3500)},300);
-};
+
 async function load(){
-  if(busy||end)return;busy=true;
+  if(busy||end)return;
+  if(mode==="cat"&&!cur)return;
+  busy=true;
   const g=$("#grid");
-  if(page===1){if(mode==="search")g.innerHTML='<div class="sk"></div>'.repeat(9);else $("#shelves").innerHTML='<div class="loading-row" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';}
+  if(skip===0){
+    if(mode==="search")g.innerHTML='<div class="sk"></div>'.repeat(9);
+    else $("#shelves").innerHTML='<div class="loading-row" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
+  }
   try{
-    let arr;
+    let arr=[];
     if(mode==="search"){
       const term=$("#q").value.trim();
-      if(STRICT&&BLOCKED_SEARCH.test(term)){g.innerHTML='<div class="msg">This search is blocked by the strict adult-content filter.</div>';busy=false;$("#more").hidden=true;return;}
-      const html=await get(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(term));
-      arr=parseSearch(html);end=true;
-    }else if(cur.shelves){
-      // Multi-shelf category: run each search, label each shelf, skip duplicates.
-      const results=await Promise.allSettled(cur.shelves.map(sh=>get(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(sh.search)).then(h=>parseSearch(h,STRICT&&cur.kids))));
-      const seenLinks=new Set();
-      if(page===1&&mode!=="search")$("#shelves").querySelectorAll(".loading-row").forEach(n=>n.remove());
-      let any=false;
-      results.forEach((r,i)=>{
+      if(STRICT&&BLOCKED_SEARCH.test(term)){
+        g.innerHTML='<div class="msg">This search is blocked by the strict adult-content filter.</div>';
+        busy=false;$("#more").hidden=true;return;
+      }
+      const allCats=(MANIFEST&&Array.isArray(MANIFEST.catalogs))?MANIFEST.catalogs:CATALOG;
+      let searchCats=allCats.filter(supportsSearch);
+      if(!searchCats.length)searchCats=allCats.slice(0,2);
+      // Deduplicate by type+id
+      const seenCat=new Set();
+      searchCats=searchCats.filter(c=>{const k=c.type+":"+c.id;if(seenCat.has(k))return false;seenCat.add(k);return true}).slice(0,4);
+      const resList=await Promise.allSettled(searchCats.map(c=>
+        get(`${NUVIO_BASE}/catalog/${encodeURIComponent(c.type)}/${encodeURIComponent(c.id)}/search=${encodeURIComponent(term)}.json`)
+          .then(t=>({c,metas:(JSON.parse(t).metas||[])}))
+      ));
+      const seenIds=new Set();
+      resList.forEach(r=>{
         if(r.status!=="fulfilled")return;
-        const list=r.value.filter(x=>!seenLinks.has(x.link));
-        list.forEach(x=>seenLinks.add(x.link));
-        if(!list.length)return;
-        any=true;
-        items=items.concat(list);
-        draw(list,cur.shelves[i].label);verifyCards(list);
+        for(const m of r.value.metas){
+          const key=(m.type||r.value.c.type)+":"+m.id;
+          if(!m.id||seenIds.has(key))continue;
+          const card=mapMetaCard(m,r.value.c.type);
+          if(!card.title||!isAllowedTitle(card,false))continue;
+          seenIds.add(key);
+          arr.push(card);
+        }
       });
       end=true;
-      if(!any)throw new Error("No titles found for this category");
-      busy=false;$("#more").hidden=true;return;
-    }else if(cur.search){
-      const searchHtml=await get(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(cur.search));
-      arr=parseSearch(searchHtml);
-      if(!arr.length)end=true;
     }else{
-      const p=new URLSearchParams({page,perPage:36});
-      if(cur.path==="/newWeb/movie")p.set("tabId","ONEROOM_MOVIE");
-      const j=JSON.parse(await get(cfg.base+"/wefeed-h5api-bff/subject/trending?"+p,API_HEADERS));
-      const root=(j.code===0||j.data)?j:(j.data||j);
-      if(root.code!=null&&root.code!==0)throw new Error(root.message||"Catalogue request failed");
-      const list=(root.data&&root.data.subjectList)||(root.subjectList)||[];
-      arr=list.filter(s=>s.detailPath&&s.title&&s.hasResource!==false&&isAllowedTitle(s)).map(s=>({title:s.title,link:"/moviesDetail/"+s.detailPath,image:poster(s.cover&&s.cover.url)}));
-      if(!arr.length)end=true;
+      const suffix=skip>0?`/skip=${skip}.json`:".json";
+      const j=JSON.parse(await get(`${NUVIO_BASE}/catalog/${encodeURIComponent(cur.type)}/${encodeURIComponent(cur.id)}${suffix}`));
+      const metas=Array.isArray(j.metas)?j.metas:[];
+      if(!metas.length)end=true;
+      arr=metas.map(m=>mapMetaCard(m,cur.type)).filter(c=>c.id&&c.title&&isAllowedTitle(c,false));
+      skip+=metas.length;
+      if(metas.length<10)end=true;
     }
-    if(page===1&&mode==="search")g.innerHTML="";
-    if(page===1&&mode!=="search"){
-      // Remove the initial shimmer placeholders before appending real shelves.
-      $("#shelves").querySelectorAll(".loading-row").forEach(node=>node.remove());
+    if(skip===0&&mode==="search")g.innerHTML="";
+    if(mode!=="search")$("#shelves").querySelectorAll(".loading-row").forEach(n=>n.remove());
+    if(!arr.length&&items.length===0){
+      const empty='<div class="msg">Nothing found.<br><small>Strict safe mode hides adult/romance titles — you can change it in ⚙.</small></div>';
+      if(mode==="search")g.innerHTML=empty;else $("#shelves").innerHTML=empty;
     }
-    if(!arr.length&&page===1){if(mode==="search")g.innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides unverified titles — you can change it in ⚙.</small></div>';else $("#shelves").innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides unverified titles — you can change it in ⚙.</small></div>';}
-    arr=arr.filter(x=>!noStream(x));items=items.concat(arr);draw(arr);verifyCards(arr);verifyAvail(arr);page++;
+    items=items.concat(arr);
+    draw(arr);
+    verifyCards(arr);
   }catch(err){
-    if(page===1){
-      const message=`<div class="msg">Couldn't load the first shelf.<br><small>${esc(err.message||"Unknown error")}</small><br><small>Check your connection and try again.</small><br><button onclick="reset()">Retry</button></div>`;
-      if(mode==="search") g.innerHTML=message;
-      else $("#shelves").innerHTML=message;
+    if(items.length===0){
+      const message=`<div class="msg">Couldn't load catalogue.<br><small>${esc(err.message||"Unknown error")}</small><br><button onclick="reset()">Retry</button></div>`;
+      if(mode==="search")g.innerHTML=message;else $("#shelves").innerHTML=message;
     }
   }
   busy=false;$("#more").hidden=end||!items.length;
 }
-function parseSearch(html,strict){
-  const d=new DOMParser().parseFromString(html,"text/html"),seen=new Set(),out=[];
-  let subj={};
-  try{const n=nuxt(html);(function w(v,s=new Set()){if(!v||typeof v!=="object"||s.has(v))return;s.add(v);if(typeof v.detailPath==="string")subj[v.detailPath]=v;for(const k in v)w(v[k],s)})(n)}catch(e){}
-  d.querySelectorAll('a[href^="/moviesDetail/"]').forEach(a=>{
-    const href=a.getAttribute("href");if(seen.has(href))return;
-    const s=subj[href.replace("/moviesDetail/","")]||{},img=a.querySelector("img");
-    const title=(s.title||"").trim()||(a.querySelector("h2,h3")&&a.querySelector("h2,h3").textContent.trim())||(img&&img.alt)||"";
-    if(!title)return;seen.add(href);
-    const record={...s,title,link:href,html:a.textContent||"",alt:img&&img.alt||""};
-    if(!isAllowedTitle(record))return;
-    if(strict&&!isKidsSafe(record))return;
-    out.push({title,link:href,image:poster((img&&img.getAttribute("data-src"))||(s.cover&&s.cover.url)||(img&&img.src))});
-  });
-  return out;
-}
-function draw(arr,label){
+
+function draw(arr){
   if(mode==="search"){
     const g=$("#grid");
     const base=items.length-arr.length;
     g.insertAdjacentHTML("beforeend",arr.map((x,i)=>`<div class="c" data-i="${base+i}"><div class="p" style="background-image:url('${esc(x.image)}')"></div><div class="t">${esc(x.title)}</div></div>`).join(""));
     return;
   }
-
-  // The first available title becomes the cinematic featured banner.
-  if(items.length && $("#spotlight").hidden){
+  if(items.length&&$("#spotlight").hidden){
     const featured=items[0];
-    $("#spotlight").style.backgroundImage=`url('${esc(featured.image)}')`;
+    $("#spotlight").style.backgroundImage=`url('${esc(featured.background||featured.image)}')`;
     $("#spot-title").textContent=featured.title;
-    $("#spot-sub").textContent="A standout pick from the latest collection";
+    $("#spot-sub").textContent=featured.description?featured.description.slice(0,120)+(featured.description.length>120?"…":""):"A standout pick from "+cur.rawName;
     $("#spotlight").hidden=false;
     $("#spot-open").onclick=()=>openDet(featured);
   }
-
-  // Render each batch as swipeable editorial shelves.
   const shelves=$("#shelves");
   const start=items.length-arr.length;
   const groups=[];
@@ -1012,14 +949,12 @@ function draw(arr,label){
   groups.forEach((group,idx)=>{
     const shelf=document.createElement("section");
     shelf.className="shelf";
-    const title=label
-      ? (idx===0?label:label+" · more")
-      : start===0
-      ? ["Trending now","More to discover","The gold collection"][idx]||"Keep exploring"
-      : "Fresh additions";
-    shelf.innerHTML=`<div class="shelf-head"><h2>${title}</h2><span>${group.length} titles</span></div><div class="shelf-track"></div>`;
+    const heading=start===0
+      ?(idx===0?cur.rawName:cur.rawName+" · more")
+      :cur.rawName+" · page";
+    shelf.innerHTML=`<div class="shelf-head"><h2>${esc(heading)}</h2><span>${group.length} titles</span></div><div class="shelf-track"></div>`;
     const track=shelf.querySelector(".shelf-track");
-    group.forEach((x)=>{
+    group.forEach(x=>{
       const index=items.indexOf(x);
       const card=document.createElement("article");
       card.className="c shelf-card";
@@ -1043,6 +978,7 @@ function draw(arr,label){
     shelves.appendChild(shelf);
   });
 }
+
 $("#q").onkeydown=e=>{if(e.key==="Enter"){const v=$("#q").value.trim();e.target.blur();if(!v){mode="cat";tabs();reset();return}mode="search";tabs();reset()}};
 $("#more").onclick=load;
 document.addEventListener("click",e=>{
@@ -1051,66 +987,65 @@ document.addEventListener("click",e=>{
 });
 $("#grid").onclick=e=>{const c=e.target.closest(".c");if(c)openDet(items[c.dataset.i])};
 
-// ---- detail ----
+// ---- detail (from Nuvio meta endpoint) ----
 async function openDet(it){
   $("#det").classList.add("open");history.pushState({d:1},"");
   $("#det").scrollTop=0;
-  $("#hero").style.backgroundImage=`url('${esc(it.image)}')`;
+  $("#hero").style.backgroundImage=`url('${esc(it.background||it.image)}')`;
   $("#dbody").innerHTML=`<h2>${esc(it.title)}</h2><p>Loading…</p>`;
   try{
-    const txt=await get(cfg.base+it.link);
-    let sub,res={};
-    if(txt.trim()[0]==="<"){
-      const d=findDetail(nuxt(txt));if(!d)throw new Error("No detail data found");
-      sub=d.subject;res=d.resource||{};
-    }else{const j=JSON.parse(txt);sub=j.data||j;res=sub.resource||{}}
-    if(!isAllowedTitle({...sub,title:sub&&sub.title||it.title},true)) { $("#det").classList.remove("open"); alert("This title was blocked by the strict adult-content filter."); return; }
-    if(STRICT&&cur&&cur.kids&&mode==="cat"&&!isKidsSafe({...sub,title:sub&&sub.title||it.title},true)){ $("#det").classList.remove("open"); alert("This title was blocked by the Kids safety filter."); return; }
-    if(STRICT&&await tmdbBad(sub&&sub.title||it.title)){ $("#det").classList.remove("open"); alert("Blocked: this title is flagged as adult content."); return; }
-    renderDet(it,sub,res);
+    const j=JSON.parse(await get(`${NUVIO_BASE}/meta/${encodeURIComponent(it.type)}/${encodeURIComponent(it.id)}.json`));
+    const m=j.meta||j;
+    if(!m||!m.name)throw new Error("No detail data found");
+    if(!isAllowedTitle({...m,title:m.name||it.title},true)){
+      $("#det").classList.remove("open");
+      alert("This title was blocked by the strict adult-content filter.");
+      return;
+    }
+    if(STRICT&&await tmdbBad(m.name||it.title)){
+      $("#det").classList.remove("open");
+      alert("Blocked: this title is flagged as adult content.");
+      return;
+    }
+    renderDet(it,m);
   }catch(e){$("#dbody").innerHTML=`<h2>${esc(it.title)}</h2><p>Couldn't load details.<br><small>${esc(e.message)}</small></p>`}
 }
-function episodes(s){
-  const rs=s.resolutions||[];
-  const maxEp=rs.length?Math.max(0,...rs.map(r=>r.epNum||0)):0;
-  const list=s.allEp?String(s.allEp).split(",").map(Number).filter(x=>x>0):
-    Array.from({length:maxEp>0?Math.min(s.maxEp||maxEp,maxEp):(s.maxEp||0)},(_,i)=>i+1);
-  return list.filter(ep=>!rs.length||rs.some(r=>(r.epNum||0)>=ep)).map(ep=>{
-    const resolution=rs.filter(r=>(r.epNum||0)>=ep).sort((x,y)=>(y.resolution||0)-(x.resolution||0))[0]?.resolution;
-    return {episode:ep,resolution};
-  });
-}
-function renderDet(it,m,res){
-  const tags=String(m.genre||"").split(",").map(s=>s.trim()).filter(Boolean);
-  if(m.cover&&m.cover.url)$("#hero").style.backgroundImage=`url('${esc(poster(m.cover.url,800))}')`;
-  const dp=m.detailPath||it.link.replace("/moviesDetail/","");
-  const dubs=m.dubs&&m.dubs.length?m.dubs:[{subjectId:m.subjectId,detailPath:dp,lanName:"Original",original:true}];
-  const vers=dubs.filter(b=>b.subjectId&&(b.detailPath||dp)).map(b=>{
-    const targetId=b.subjectId||m.subjectId,targetPath=b.detailPath||dp;
-    const alternate=dubs.find(d=>d.subjectId&&d.subjectId!==targetId&&(d.original||/original/i.test(d.lanName||"")||d.lanCode==="en"))||
-      dubs.find(d=>d.subjectId&&d.subjectId!==targetId);
-    const fallbackSubjectId=targetId!==m.subjectId?m.subjectId:alternate?.subjectId;
-    const fallbackDetailPath=targetId!==m.subjectId?dp:alternate?.detailPath;
-    return {lang:b.lanName||b.lanCode||"Original",subjectId:targetId,detailPath:targetPath,
-      fallbackSubjectId,fallbackDetailPath};
-  });
-  if(!vers.length)vers.push({lang:"Original",subjectId:m.subjectId,detailPath:dp});
-  const seasons=(res.seasons||[]).filter(s=>(s.se||0)>0).map(s=>({n:s.se,eps:episodes(s)})).filter(s=>s.eps.length);
-  D={title:(m.title||it.title).replace(/\s*\[.*?\]\s*$/,""),vers,v:0,seasons,se:0,ep:0};
-  const meta=[m.releaseDate&&String(m.releaseDate).slice(0,4),m.countryName].filter(Boolean).join(" · ");
-  const stars=(m.stars||[]).map(x=>x.name).filter(Boolean).slice(0,6).join(", ");
+
+function renderDet(it,m){
+  const tags=[].concat(m.genres||[]).map(s=>String(s).trim()).filter(Boolean);
+  if(m.background||m.poster)$("#hero").style.backgroundImage=`url('${esc(m.background||m.poster)}')`;
+  const vids=Array.isArray(m.videos)?m.videos:[];
+  const bySeason=new Map();
+  for(const v of vids){
+    const sNum=Number(v.season);
+    const eNum=Number(v.episode||v.number);
+    if(!(sNum>0&&eNum>0))continue;
+    if(!bySeason.has(sNum))bySeason.set(sNum,[]);
+    bySeason.get(sNum).push({episode:eNum,title:v.title||v.name||""});
+  }
+  const seasons=[...bySeason.entries()]
+    .sort((a,b)=>a[0]-b[0])
+    .map(([n,eps])=>{
+      const seenE=new Set();
+      const clean=eps.filter(e=>{if(seenE.has(e.episode))return false;seenE.add(e.episode);return true}).sort((a,b)=>a.episode-b.episode);
+      return {n,eps:clean};
+    });
+
+  const cleanTitle=(m.name||it.title).replace(/\s*\[.*?\]\s*$/,"");
+  const year=String(m.releaseInfo||it.releaseInfo||"").slice(0,4);
+  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,year,seasons,se:0,ep:0,vers:[],v:0};
+  const meta=[year,m.country].filter(Boolean).join(" · ");
+  const stars=(m.cast||[]).filter(Boolean).slice(0,6).join(", ");
   $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>
-    ${m.imdbRatingValue?`<span class="rt">★ ${esc(m.imdbRatingValue)}</span> `:""}<span style="color:var(--mu);font-size:13px">${esc(meta)}</span>
+    ${m.imdbRating?`<span class="rt">★ ${esc(m.imdbRating)}</span> `:""}<span style="color:var(--mu);font-size:13px">${esc(meta)}</span>
     <div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
     <button class="play" id="pb">▶ Play</button>
     <button class="sn" id="hideT" style="margin:8px 0">🚫 Hide this title</button>
     <p>${esc(m.description||"No synopsis available.")}</p>
     ${stars?`<h3>Cast</h3><p>${esc(stars)}</p>`:""}
-    ${vers.length>1?`<h3>Version</h3><div id="vs">${vers.map((b,i)=>`<button class="sn ${i?"":"on"}" data-i="${i}">${esc(b.lang)}</button>`).join("")}</div>`:""}
     ${seasons.length?`<h3>Episodes</h3><div id="sns">${seasons.map((s,i)=>`<button class="sn ${i?"":"on"}" data-i="${i}">Season ${s.n}</button>`).join("")}</div><div id="eps"></div>`:""}`;
   $("#pb").onclick=()=>seasons.length?play(D.se,D.ep):play();
-  $("#hideT").onclick=()=>{HIDDEN.add(dp);try{localStorage.setItem("hidden1",JSON.stringify([...HIDDEN]))}catch(e){}$("#det").classList.remove("open");reset()};
-  if($("#vs"))$("#vs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;D.v=+i;document.querySelectorAll("#vs .sn").forEach(b=>b.classList.toggle("on",b===e.target))};
+  $("#hideT").onclick=()=>{HIDDEN.add(String(D.id));try{localStorage.setItem("hidden1",JSON.stringify([...HIDDEN]))}catch(e){}$("#det").classList.remove("open");reset()};
   if(seasons.length){
     const selectEp=(s,ep)=>{
       D.se=s;D.ep=ep;
@@ -1119,7 +1054,7 @@ function renderDet(it,m,res){
     };
     const show=i=>{
       const n=seasons[i].n;
-      $("#eps").innerHTML=seasons[i].eps.map(e=>`<button class="ep" data-s="${n}" data-e="${e.episode}" data-r="${e.resolution||""}">S${String(n).padStart(2,"0")} E${String(e.episode).padStart(2,"0")}</button>`).join("");
+      $("#eps").innerHTML=seasons[i].eps.map(e=>`<button class="ep" data-s="${n}" data-e="${e.episode}">S${String(n).padStart(2,"0")} E${String(e.episode).padStart(2,"0")}</button>`).join("");
       const first=seasons[i].eps[0];
       if(first)selectEp(n,first.episode);
     };
@@ -1129,7 +1064,7 @@ function renderDet(it,m,res){
   }
 }
 
-// ---- playback (from stream.ts) ----
+// ---- stream resolution from MovieBox provider ----
 const loaded={};
 const loadJs=u=>loaded[u]||(loaded[u]=new Promise((ok,no)=>{const s=document.createElement("script");s.src=u;s.onload=ok;s.onerror=()=>no(new Error("Couldn't load player library"));document.head.appendChild(s)}));
 const sources=r=>[...(r?.data?.streams||[]),...(r?.data?.hls||[]),...(r?.data?.dash||[])].filter(x=>x&&x.url&&!x.vipLocked);
@@ -1138,18 +1073,70 @@ const qual=x=>Math.max(0,...String(x.resolutions||"").split(",").map(Number).fil
 const stype=x=>{const f=String(x.format||"").toUpperCase(),u=String(x.url||"").split("?")[0].toLowerCase();if(f==="HLS"||f==="M3U8"||u.endsWith(".m3u8"))return"m3u8";if(f==="DASH"||f==="MPD"||u.endsWith(".mpd"))return"mpd";if(f==="SS"||u.endsWith(".ism")||u.includes(".ism/"))return"ism";return"mp4"};
 let hls=null,dash=null,SRC=[],cap=0,PB=null,CUR=0;
 
+function parseProviderSearch(html){
+  const d=new DOMParser().parseFromString(html,"text/html"),seen=new Set(),out=[];
+  let subj={};
+  try{const n=nuxt(html);(function w(v,s=new Set()){if(!v||typeof v!=="object"||s.has(v))return;s.add(v);if(typeof v.detailPath==="string")subj[v.detailPath]=v;for(const k in v)w(v[k],s)})(n)}catch(e){}
+  d.querySelectorAll('a[href^="/moviesDetail/"]').forEach(a=>{
+    const href=a.getAttribute("href");if(!href||seen.has(href))return;
+    const dp=href.replace("/moviesDetail/","");
+    const s=subj[dp]||{},img=a.querySelector("img");
+    const title=(s.title||"").trim()||(a.querySelector("h2,h3")&&a.querySelector("h2,h3").textContent.trim())||(img&&img.alt)||"";
+    if(!title)return;
+    seen.add(href);
+    out.push({title,detailPath:dp,subjectId:s.subjectId||"",year:String(s.releaseDate||"").slice(0,4)});
+  });
+  return out;
+}
+
+async function resolveProviderForTitle(title,year){
+  const key="prov:"+nrm(title)+":"+(year||"");
+  if(D._provCache&&D._provCache[key])return D._provCache[key];
+  const html=await get(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(title));
+  const cands=parseProviderSearch(html);
+  if(!cands.length)return null;
+  const target=nrm(title);
+  cands.sort((a,b)=>{
+    const an=nrm(a.title),bn=nrm(b.title);
+    const as=(an===target?100:an.startsWith(target)?50:an.includes(target)?20:0)+(year&&a.year===year?15:0);
+    const bs=(bn===target?100:bn.startsWith(target)?50:bn.includes(target)?20:0)+(year&&b.year===year?15:0);
+    return bs-as;
+  });
+  const best=cands[0];
+  const detHtml=await get(cfg.base+"/moviesDetail/"+best.detailPath);
+  const det=findDetail(nuxt(detHtml));
+  const m=det?.subject;
+  if(!m||!m.subjectId)return null;
+  const dp=m.detailPath||best.detailPath;
+  const dubs=m.dubs&&m.dubs.length?m.dubs:[{subjectId:m.subjectId,detailPath:dp,lanName:"Original",original:true}];
+  const vers=dubs.filter(b=>b.subjectId&&(b.detailPath||dp)).map(b=>{
+    const targetId=b.subjectId||m.subjectId,targetPath=b.detailPath||dp;
+    const alternate=dubs.find(d=>d.subjectId&&d.subjectId!==targetId&&(d.original||/original/i.test(d.lanName||"")||d.lanCode==="en"))||
+      dubs.find(d=>d.subjectId&&d.subjectId!==targetId);
+    return {
+      lang:b.lanName||b.lanCode||"Original",
+      subjectId:targetId,
+      detailPath:targetPath,
+      fallbackSubjectId:targetId!==m.subjectId?m.subjectId:alternate?.subjectId,
+      fallbackDetailPath:targetId!==m.subjectId?dp:alternate?.detailPath
+    };
+  });
+  if(!vers.length)vers.push({lang:"Original",subjectId:m.subjectId,detailPath:dp});
+  D._provCache=D._provCache||{};
+  D._provCache[key]=vers;
+  return vers;
+}
+
 async function requestPlay(v,withEpisode,se,ep){
   if(!v?.subjectId||!v?.detailPath)return null;
   const p=new URLSearchParams({subjectId:v.subjectId,detailPath:v.detailPath});
   if(withEpisode&&se){p.set("se",String(se));p.set("ep",String(ep||1))}
   try{
-    // The play API expects the Referer of the title's own watch page (stream.ts does the same)
     const ref=cfg.base+"/movies/"+v.detailPath+"?"+new URLSearchParams({id:v.subjectId,type:"/movie/detail",detailSe:se?String(se):"",detailEp:se?String(ep||1):"",lang:"en"});
     const raw=await get(cfg.base+"/wefeed-h5api-bff/subject/play?"+p,{...API_HEADERS,Referer:ref});
     const result=JSON.parse(raw);
-    try{const d=result.data||{};LOG.push("  → code="+result.code+" msg="+(result.message||"")+" hasRes="+d.hasResource+" limited="+d.limited+" streams="+(d.streams||[]).length+" hls="+(d.hls||[]).length+" dash="+(d.dash||[]).length+" vip="+sources(result).length+"/"+[...(d.streams||[]),...(d.hls||[]),...(d.dash||[])].length)}catch(e){}
     if(result?.code===406||/find no content/i.test(result?.message||""))return {noContent:true};
-    if(result?.data?.limited&&!good(result))throw new Error("MovieBox is limiting playback for this session. Please try again later.");
+    if(result?.data?.limited&&!good(result))throw new Error("Provider is limiting playback for this session. Please try again later.");
     return result;
   }catch(e){
     if(/limiting playback/i.test(e.message||""))throw e;
@@ -1157,20 +1144,12 @@ async function requestPlay(v,withEpisode,se,ep){
     return null;
   }
 }
-async function resolvePlaybackSubject(v){
-  if(v?.subjectId||!v?.detailPath)return v;
-  try{
-    const html=await get(cfg.base+"/moviesDetail/"+v.detailPath);
-    const detail=findDetail(nuxt(html));
-    if(detail?.subject?.subjectId)return {...v,subjectId:detail.subject.subjectId};
-  }catch(e){}
-  return v;
-}
+
 let LASTPLAY={};
-window.__switchDub=(i,pos)=>{D.v=i;window.__resumeAt=pos||0;document.querySelectorAll("#vs .sn").forEach((b,k)=>b.classList.toggle("on",k===i));play(LASTPLAY.se,LASTPLAY.ep)};
+window.__switchDub=(i,pos)=>{D.v=i;window.__resumeAt=pos||0;play(LASTPLAY.se,LASTPLAY.ep)};
+
 async function play(se,ep){
   LASTPLAY={se,ep};
-  let v=await resolvePlaybackSubject(D.vers[D.v]);PB=v;
   RK="pos:"+(D.title||"")+(se?":"+se+":"+ep:"");
   $("#sheet").classList.remove("open");V.playbackRate=1;$("#spd").textContent="1×";showUI();
   const NATIVE=!!(window.Android&&Android.playNative);
@@ -1178,30 +1157,41 @@ async function play(se,ep){
   let toastEl=null;
   if(NATIVE){
     if(window.__loadingStream)return;window.__loadingStream=true;
-    toastEl=document.createElement("div");toastEl.textContent="Loading stream…";
+    toastEl=document.createElement("div");toastEl.textContent="Finding stream on provider…";
     toastEl.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:999px;z-index:99999;font:600 14px system-ui";
     document.body.appendChild(toastEl);
   }else ensurePl();
   const done=()=>{window.__loadingStream=false;if(toastEl){toastEl.remove();toastEl=null}};
   $("#pt").textContent=D.title+(se?` · S${se} E${ep}`:"");
   $("#srcs").innerHTML="";$("#sub").hidden=true;LOG=[];$("#pst").textContent="Loading streams…";
+
   try{
+    if(!D.vers||!D.vers.length){
+      const vers=await resolveProviderForTitle(D.title,D.year);
+      if(!vers||!vers.length){
+        done();
+        alert("This title isn't available on the streaming provider.");
+        return;
+      }
+      D.vers=vers;
+      D.v=0;
+    }
+    const v=D.vers[D.v||0];PB=v;
     let r=await requestPlay(v,true,se,ep);
     if(!good(r)&&v?.fallbackSubjectId){
       r=await requestPlay({subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,se,ep);
     }
     if(!good(r)&&D.vers[0]!==v){
-      const original=await resolvePlaybackSubject(D.vers[0]);
-      r=await requestPlay(original,true,se,ep);
-      if(!good(r)&&original?.fallbackSubjectId)
-        r=await requestPlay({subjectId:original.fallbackSubjectId,detailPath:original.fallbackDetailPath||original.detailPath},true,se,ep);
+      r=await requestPlay(D.vers[0],true,se,ep);
+      if(!good(r)&&D.vers[0]?.fallbackSubjectId)
+        r=await requestPlay({subjectId:D.vers[0].fallbackSubjectId,detailPath:D.vers[0].fallbackDetailPath||D.vers[0].detailPath},true,se,ep);
     }
     if(!good(r)){
       r=await requestPlay(v,false,se,ep);
     }
     if(!good(r)){
       done();ensurePl();
-      $("#pst").textContent=r?.data?.limited?"MovieBox is limiting playback for this session. Try again later.":"No playable stream found.";
+      $("#pst").textContent=r?.data?.limited?"Provider is limiting playback for this session. Try again later.":"No playable stream found.";
       $("#srcs").innerHTML="<div style='color:#9a9aae;font-size:13px'>This title isn\u2019t available to stream right now. Try another title.</div>";
       $("#sheet").classList.add("open");return;
     }
@@ -1209,7 +1199,8 @@ async function play(se,ep){
     $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("");
     if(window.Android&&Android.playNative){
       let subs=[];try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}
-      const epList=(D.seasons||[]).flatMap(s=>s.eps.map(e=>({se:s.n,ep:e.episode})));Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,epList,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
+      const epList=(D.seasons||[]).flatMap(s=>s.eps.map(e=>({se:s.n,ep:e.episode})));
+      Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,epList,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
       window.__resumeAt=0;done();return;
     }
     ensurePl();setSrc(0);
@@ -1219,9 +1210,8 @@ async function play(se,ep){
     $("#sheet").classList.add("open");
   }
 }
+
 let ATT=0;
-// Candidate URLs for the media itself. The CDN checks Referer/Origin (stream.ts sends them),
-// and a browser <video>/hls.js can't set those, so a direct URL is often rejected (403).
 function mediaCandidates(url){
   const enc=encodeURIComponent(url),c=[];
   if(cfg.mp)c.push(cfg.mp.replace("{url}",enc));
@@ -1312,7 +1302,7 @@ strictLabel();
 const pinLabel=()=>$("#pinBtn").textContent="🔒 Parental PIN: "+(PIN?"SET (needed to open settings)":"not set");
 $("#pinBtn").onclick=()=>{const n=prompt("New PIN (4+ digits). Leave empty to remove.");if(n===null)return;PIN=n.trim();try{localStorage.setItem("pin1",PIN)}catch(e){}pinLabel()};
 pinLabel();
-tabs();load();
+initCatalog();
 
 // ---- premium player controller ----
 const V=$("#vid"),UI=$("#ui");let RK="",hideT,drag=false,lt=0,tt;
@@ -1364,7 +1354,6 @@ async function getCaps(x){
   const j=JSON.parse(await get(cfg.base+"/wefeed-h5api-bff/subject/caption?"+p,API_HEADERS));
   return((j.data&&j.data.captions)||[]).filter(c=>c.url).slice(0,25);
 }
-
 </script>
 </body>
 </html>
