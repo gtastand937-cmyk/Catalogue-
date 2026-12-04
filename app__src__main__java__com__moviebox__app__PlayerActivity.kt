@@ -56,10 +56,12 @@ class PlayerActivity : AppCompatActivity() {
     private var subs: List<Triple<String, String, String>> = emptyList()
     private var base = "https://officialmoviebox.com"
     private var title = ""
+    private var baseTitle = ""
     private var isMovie = false
     private var detailPath = ""
     private var seasonNum = 0
     private var episodeNum = 0
+    private var episodesList: List<Pair<Int, Int>> = emptyList()
     private var trailerChecked = false
     private var dubs: List<String> = emptyList()
     private var dubVers: List<DubVer> = emptyList()
@@ -73,6 +75,8 @@ class PlayerActivity : AppCompatActivity() {
     private var busyRetries = 0
     private lateinit var info: TextView
     private lateinit var topBar: LinearLayout
+    private lateinit var titleView: TextView
+    private lateinit var nextEpBtn: Button
     private lateinit var aspectBtn: Button
     private val lines = ArrayList<String>()
 
@@ -144,10 +148,20 @@ class PlayerActivity : AppCompatActivity() {
         val d = JSONObject(intent.getStringExtra("data") ?: "{}")
         base = d.optString("base", base)
         title = d.optString("title", "")
+        baseTitle = d.optString("baseTitle", title)
         isMovie = d.optBoolean("movie", false)
         detailPath = d.optString("path", "")
         seasonNum = d.optInt("se", 0)
         episodeNum = d.optInt("ep", 0)
+        val ela = d.optJSONArray("epList")
+        if (ela != null) {
+            episodesList = (0 until ela.length()).mapNotNull { idx ->
+                val o = ela.optJSONObject(idx) ?: return@mapNotNull null
+                val s = o.optInt("se", 0)
+                val e = o.optInt("ep", 0)
+                if (s > 0 && e > 0) Pair(s, e) else null
+            }
+        }
         dubIdx = d.optInt("dub", 0)
         startPos = d.optLong("startPos", 0L)
         val da = d.optJSONArray("dubs")
@@ -213,14 +227,18 @@ class PlayerActivity : AppCompatActivity() {
             setPadding(48, 8, 48, 8)
         }
         topBar.addView(barBtn("←") { finish() })
-        topBar.addView(TextView(this).apply {
+        titleView = TextView(this).apply {
             text = title
             setTextColor(Color.WHITE)
             textSize = 15f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
-        })
+        }
+        topBar.addView(titleView)
+        nextEpBtn = barBtn("Next Ep") { nextEpisode() }
+        updateNextEpBtn()
+        topBar.addView(nextEpBtn)
         if (dubs.size > 1) topBar.addView(barBtn("Dub") { dubDialog() })
         topBar.addView(barBtn("Audio") { trackDialog("Audio", C.TRACK_TYPE_AUDIO) })
         topBar.addView(barBtn("Subtitles") { trackDialog("Subtitles", C.TRACK_TYPE_TEXT) })
@@ -499,6 +517,94 @@ class PlayerActivity : AppCompatActivity() {
                 busyRetries = 0
                 Toast.makeText(this, "Dub: ${ver.lang}", Toast.LENGTH_SHORT).show()
                 load(at)
+            }
+        }
+    }
+
+    private fun hasNextEpisode(): Boolean {
+        if (isMovie || episodesList.isEmpty()) return false
+        val idx = episodesList.indexOfFirst { it.first == seasonNum && it.second == episodeNum }
+        return idx >= 0 && idx < episodesList.size - 1
+    }
+
+    private fun updateNextEpBtn() {
+        nextEpBtn.visibility = if (hasNextEpisode()) View.VISIBLE else View.GONE
+    }
+
+    private fun nextEpisode() {
+        if (switchingDub) return
+        val idx = episodesList.indexOfFirst { it.first == seasonNum && it.second == episodeNum }
+        if (idx < 0 || idx >= episodesList.size - 1) return
+        val (nextSe, nextEp) = episodesList[idx + 1]
+        val ver = dubVers.getOrNull(dubIdx)
+        val subjId = ver?.subjectId ?: ""
+        val dp = ver?.detailPath?.ifEmpty { detailPath } ?: detailPath
+        if (subjId.isEmpty() || dp.isEmpty()) {
+            Toast.makeText(this, "Episode info unavailable", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        switchingDub = true
+        player?.pause()
+        say("Loading S$nextSe E$nextEp…")
+
+        thread {
+            val prevSe = seasonNum
+            val prevEp = episodeNum
+            seasonNum = nextSe
+            episodeNum = nextEp
+
+            var found = requestPlayForDub(subjId, dp, true)
+            var usedSubjectId = subjId
+            var usedDetailPath = dp
+
+            if (found.isEmpty() && ver != null && ver.fallbackSubjectId.isNotEmpty()) {
+                val fbDp = ver.fallbackDetailPath.ifEmpty { dp }
+                found = requestPlayForDub(ver.fallbackSubjectId, fbDp, true)
+                usedSubjectId = ver.fallbackSubjectId
+                usedDetailPath = fbDp
+            }
+
+            val newSubs = if (found.isNotEmpty() && found[0].second.isNotEmpty() && found[0].third.isNotEmpty()) {
+                val capUrl = "$base/wefeed-h5api-bff/subject/caption?format=${Uri.encode(found[0].second)}&id=${Uri.encode(found[0].third)}&subjectId=${Uri.encode(usedSubjectId)}&detailPath=${Uri.encode(usedDetailPath)}"
+                val cj = httpGetJson(capUrl, "$base/")
+                val arr = cj?.optJSONObject("data")?.optJSONArray("captions")
+                if (arr != null) {
+                    (0 until minOf(arr.length(), 25)).mapNotNull { cIdx ->
+                        val c = arr.optJSONObject(cIdx) ?: return@mapNotNull null
+                        val cu = c.optString("url", "")
+                        if (cu.isEmpty()) null else Triple(
+                            cu,
+                            c.optString("lan", "und"),
+                            c.optString("lanName", c.optString("lan", "Subtitle"))
+                        )
+                    }
+                } else emptyList()
+            } else emptyList()
+
+            runOnUiThread {
+                switchingDub = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (found.isEmpty()) {
+                    seasonNum = prevSe
+                    episodeNum = prevEp
+                    info.visibility = View.GONE
+                    Toast.makeText(this, "Couldn't load S$nextSe E$nextEp", Toast.LENGTH_SHORT).show()
+                    player?.play()
+                    return@runOnUiThread
+                }
+                detailPath = usedDetailPath
+                title = "$baseTitle · S$nextSe E$nextEp"
+                titleView.text = title
+                updateNextEpBtn()
+                sources = found.map { it.first }
+                subs = newSubs
+                rebuildOrder()
+                oi = 0
+                si = order[0]
+                vi = 0
+                busyRetries = 0
+                load(0L)
             }
         }
     }

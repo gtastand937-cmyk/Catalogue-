@@ -202,7 +202,7 @@ h1 b{
 }
 .ep{padding:9px 12px;font-size:12px}
 .sn{padding:8px 13px;font-size:12px}
-.sn.on,.ep:active{background:var(--gold-grad);color:#17120a;border-color:transparent;font-weight:800}
+.sn.on,.ep.on,.ep:active{background:var(--gold-grad);color:#17120a;border-color:transparent;font-weight:800}
 .dub{padding:14px 15px;border-radius:13px}
 #pl{background:#050505}
 .pbar{padding:12px 14px;background:#100e0a;border-bottom:1px solid var(--line)}
@@ -761,7 +761,7 @@ function findDetail(v,seen=new Set()){
 // External catalogue metadata can be incomplete or inaccurate, so no third-party
 // catalogue filter can honestly guarantee that every unsuitable item is identified.
 let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){} // Adult lock: ON by default
-const STRICT_GENRE=/\b(romance|erotic|adult|sexploitation|mature|softcore|hentai|ecchi)\b/i;
+const STRICT_GENRE=/\b(romance|erotic|erotica|adult|sexploitation|mature|softcore|hentai|ecchi|nudity|porn|18\+|tv-ma|nc-17)\b/i;
 const KIDS_GENRE=/\b(animation|animated|family|kids|children|cartoon)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
@@ -817,6 +817,7 @@ function isAllowedTitle(record,detail){
   // metadata contains clear adult/explicit indicators. Missing ratings alone
   // are not treated as proof that a title is adult.
   if(!record) return false;
+  if(STRICT && (record.adult===true || record.isAdult===true || record.is_adult===true)) return false;
   const hk=String(record.detailPath||(record.link||"").replace("/moviesDetail/",""));
   if(hk&&HIDDEN.has(hk)) return false;
   if(!STRICT) return true;
@@ -1076,26 +1077,36 @@ function renderDet(it,m,res){
   });
   if(!vers.length)vers.push({lang:"Original",subjectId:m.subjectId,detailPath:dp});
   const seasons=(res.seasons||[]).filter(s=>(s.se||0)>0).map(s=>({n:s.se,eps:episodes(s)})).filter(s=>s.eps.length);
-  D={title:(m.title||it.title).replace(/\s*\[.*?\]\s*$/,""),vers,v:0};
+  D={title:(m.title||it.title).replace(/\s*\[.*?\]\s*$/,""),vers,v:0,seasons,se:0,ep:0};
   const meta=[m.releaseDate&&String(m.releaseDate).slice(0,4),m.countryName].filter(Boolean).join(" · ");
   const stars=(m.stars||[]).map(x=>x.name).filter(Boolean).slice(0,6).join(", ");
   $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>
     ${m.imdbRatingValue?`<span class="rt">★ ${esc(m.imdbRatingValue)}</span> `:""}<span style="color:var(--mu);font-size:13px">${esc(meta)}</span>
     <div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
-    ${seasons.length?"":'<button class="play" id="pb">▶ Play</button>'}
+    <button class="play" id="pb">▶ Play</button>
     <button class="sn" id="hideT" style="margin:8px 0">🚫 Hide this title</button>
     <p>${esc(m.description||"No synopsis available.")}</p>
     ${stars?`<h3>Cast</h3><p>${esc(stars)}</p>`:""}
     ${vers.length>1?`<h3>Version</h3><div id="vs">${vers.map((b,i)=>`<button class="sn ${i?"":"on"}" data-i="${i}">${esc(b.lang)}</button>`).join("")}</div>`:""}
     ${seasons.length?`<h3>Episodes</h3><div id="sns">${seasons.map((s,i)=>`<button class="sn ${i?"":"on"}" data-i="${i}">Season ${s.n}</button>`).join("")}</div><div id="eps"></div>`:""}`;
-  if($("#pb"))$("#pb").onclick=()=>play();
+  $("#pb").onclick=()=>seasons.length?play(D.se,D.ep):play();
   $("#hideT").onclick=()=>{HIDDEN.add(dp);try{localStorage.setItem("hidden1",JSON.stringify([...HIDDEN]))}catch(e){}$("#det").classList.remove("open");reset()};
   if($("#vs"))$("#vs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;D.v=+i;document.querySelectorAll("#vs .sn").forEach(b=>b.classList.toggle("on",b===e.target))};
   if(seasons.length){
-    const show=i=>{const n=seasons[i].n;$("#eps").innerHTML=seasons[i].eps.map(e=>`<button class="ep" data-s="${n}" data-e="${e.episode}" data-r="${e.resolution||""}">S${String(n).padStart(2,"0")} E${String(e.episode).padStart(2,"0")}</button>`).join("")};
+    const selectEp=(s,ep)=>{
+      D.se=s;D.ep=ep;
+      document.querySelectorAll("#eps .ep").forEach(b=>b.classList.toggle("on",+b.dataset.s===s&&+b.dataset.e===ep));
+      $("#pb").textContent=`▶ Play S${String(s).padStart(2,"0")} E${String(ep).padStart(2,"0")}`;
+    };
+    const show=i=>{
+      const n=seasons[i].n;
+      $("#eps").innerHTML=seasons[i].eps.map(e=>`<button class="ep" data-s="${n}" data-e="${e.episode}" data-r="${e.resolution||""}">S${String(n).padStart(2,"0")} E${String(e.episode).padStart(2,"0")}</button>`).join("");
+      const first=seasons[i].eps[0];
+      if(first)selectEp(n,first.episode);
+    };
     show(0);
     $("#sns").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;document.querySelectorAll("#sns .sn").forEach(b=>b.classList.toggle("on",b===e.target));show(i)};
-    $("#eps").onclick=e=>{const b=e.target.closest(".ep");if(b)play(+b.dataset.s,+b.dataset.e)};
+    $("#eps").onclick=e=>{const b=e.target.closest(".ep");if(b)selectEp(+b.dataset.s,+b.dataset.e)};
   }
 }
 
@@ -1179,7 +1190,7 @@ async function play(se,ep){
     $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("");
     if(window.Android&&Android.playNative){
       let subs=[];try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}
-      Android.playNative(JSON.stringify({title:$("#pt").textContent,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
+      const epList=(D.seasons||[]).flatMap(s=>s.eps.map(e=>({se:s.n,ep:e.episode})));Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,epList,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
       window.__resumeAt=0;done();return;
     }
     ensurePl();setSrc(0);
