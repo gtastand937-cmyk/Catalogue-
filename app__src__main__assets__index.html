@@ -696,6 +696,7 @@ async function get(url,extraHeaders={}){
   }
   throw last||new Error("Network error");
 }
+const getFast=(url,ms=5000,h={})=>Promise.race([get(url,h),new Promise((_,rej)=>setTimeout(()=>rej(new Error("Timeout")),ms))]);
 
 // ---- Nuxt data decoder (used only when resolving MovieBox stream pages) ----
 function nuxt(html){
@@ -748,13 +749,13 @@ async function checkTitleStatus(title){
   const k=nrm(title);if(!k)return "ok";if(k in VC)return VC[k];
   let status="ok",checked=false;
   if(TMDB){
-    try{const j=JSON.parse(await get("https://api.themoviedb.org/3/search/multi?include_adult=true&query="+encodeURIComponent(k)+"&api_key="+encodeURIComponent(TMDB)));
+    try{const j=JSON.parse(await getFast("https://api.themoviedb.org/3/search/multi?include_adult=true&query="+encodeURIComponent(k)+"&api_key="+encodeURIComponent(TMDB)));
       checked=true;
       if((j.results||[]).some(x=>x.media_type!=="person"&&x.adult===true&&nrm(x.title||x.name)===k))status="block";
     }catch(e){}
   }
   if(status!=="block"){
-    try{const j=JSON.parse(await get("https://itunes.apple.com/search?term="+encodeURIComponent(k)+"&media=all&entity=movie,tvSeason&limit=8"));
+    try{const j=JSON.parse(await getFast("https://itunes.apple.com/search?term="+encodeURIComponent(k)+"&media=all&entity=movie,tvSeason&limit=8"));
       checked=true;
       for(const x of (j.results||[])){
         if(nrm(x.trackName||x.collectionName)!==k)continue;
@@ -767,7 +768,7 @@ async function checkTitleStatus(title){
     }catch(e){}
   }
   if(status!=="block"){
-    try{const j=JSON.parse(await get("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(k)));
+    try{const j=JSON.parse(await getFast("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(k)));
       if(j&&j.name){checked=true;
         if(nrm(j.name)===k){
           const gen=(j.genres||[]).join(",");
@@ -781,19 +782,7 @@ async function checkTitleStatus(title){
   VC[k]=status;try{localStorage.setItem("vc4",JSON.stringify(VC))}catch(e){}
   return status;
 }
-async function verifyCards(arr){
-  if(!STRICT||!arr.length)return;let i=0;
-  const run=async()=>{while(i<arr.length){
-    const x=arr[i++];
-    const st=await checkTitleStatus(x.title);
-    if(st==="block"){
-      document.querySelectorAll('[data-i="'+items.indexOf(x)+'"]').forEach(n=>{const sh=n.closest(".shelf");n.remove();if(sh&&!sh.querySelector(".c"))sh.remove()});
-    }else if(st==="mature"){
-      x._mature=true;
-    }
-  }};
-  await Promise.all([run(),run(),run(),run()]);
-}
+function verifyCards(){ /* Screened synchronously via isAllowedTitle; external check runs on openDet only so shelves/search load instantly */ }
 function hasExplicitSignal(value,depth=0,seen=new Set()){
   if(value==null||depth>7)return false;
   if(typeof value==="string"||typeof value==="number")return EXPLICIT_WORDS.test(String(value));
@@ -922,23 +911,23 @@ function dedupeCards(list){
 
 async function fetchStremioCatalog(baseUrl,source,type,id,skipVal=0){
   const suffix=skipVal>0?`/skip=${skipVal}.json`:".json";
-  const j=JSON.parse(await get(`${baseUrl}/catalog/${encodeURIComponent(type)}/${encodeURIComponent(id)}${suffix}`));
+  const j=JSON.parse(await getFast(`${baseUrl}/catalog/${encodeURIComponent(type)}/${encodeURIComponent(id)}${suffix}`));
   return (Array.isArray(j.metas)?j.metas:[]).map(m=>stremioCard(m,source,baseUrl,type));
 }
 async function fetchCinemeta(type,id,skipVal=0){
   return fetchStremioCatalog(CINEMETA_BASE,"cinemeta",type,id,skipVal);
 }
 async function fetchTVMaze(pageIdx=0){
-  const arr=JSON.parse(await get(`https://api.tvmaze.com/shows?page=${pageIdx}`));
+  const arr=JSON.parse(await getFast(`https://api.tvmaze.com/shows?page=${pageIdx}`,5000));
   return (Array.isArray(arr)?arr.slice(0,40):[]).map(tvmazeCard);
 }
 async function fetchITunesMovies(cc="in"){
-  const j=JSON.parse(await get(`https://itunes.apple.com/${cc}/rss/topmovies/limit=30/json`));
+  const j=JSON.parse(await getFast(`https://itunes.apple.com/${cc}/rss/topmovies/limit=30/json`,5000));
   const entries=j?.feed?.entry||[];
   return (Array.isArray(entries)?entries:[]).map(itunesCard);
 }
 async function fetchJikanTop(pageNum=1){
-  const j=JSON.parse(await get(`https://api.jikan.moe/v4/top/anime?page=${pageNum}&limit=25&sfw=true`));
+  const j=JSON.parse(await getFast(`https://api.jikan.moe/v4/top/anime?page=${pageNum}&limit=25&sfw=true`,5000));
   return (Array.isArray(j.data)?j.data:[]).map(jikanCard);
 }
 
@@ -951,36 +940,36 @@ function requiresExtra(cat){
 
 async function initCatalog(){
   if(CATALOG.length)return;
-  const nuvioCats=[];
-  try{
-    MANIFEST=JSON.parse(await get(NUVIO_MANIFEST));
-    const all=Array.isArray(MANIFEST.catalogs)?MANIFEST.catalogs:[];
-    all.filter(c=>!requiresExtra(c)).forEach(c=>nuvioCats.push({
-      id:c.id,type:c.type,
-      name:c.name?`${c.name}${c.type==="series"&&!/series|show|tv/i.test(c.name)?" (Series)":c.type==="movie"&&!/movie|film/i.test(c.name)?" (Movies)":""}`:c.id,
-      rawName:c.name||c.id
-    }));
-  }catch(e){}
-
   CATALOG=[
     {title:"Discover",kind:"discover"},
     {title:"Movies",kind:"movies"},
     {title:"Series",kind:"series"},
-    {title:"Anime",kind:"anime"},
-    ...nuvioCats.map(c=>({title:c.name,kind:"nuvio",cat:c}))
+    {title:"Anime",kind:"anime"}
   ];
   cur=CATALOG[0];
   tabs();
   load();
+  getFast(NUVIO_MANIFEST,5000).then(raw=>{
+    MANIFEST=JSON.parse(raw);
+    const all=Array.isArray(MANIFEST.catalogs)?MANIFEST.catalogs:[];
+    const extra=all.filter(c=>!requiresExtra(c)).map(c=>({
+      title:c.name?`${c.name}${c.type==="series"&&!/series|show|tv/i.test(c.name)?" (Series)":c.type==="movie"&&!/movie|film/i.test(c.name)?" (Movies)":""}`:c.id,
+      kind:"nuvio",
+      cat:{id:c.id,type:c.type,rawName:c.name||c.id}
+    }));
+    if(extra.length){CATALOG=CATALOG.concat(extra);tabs()}
+  }).catch(()=>{});
 }
 function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${esc(c.title)}</button>`).join("")}
 $("#tabs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;cur=CATALOG[i];mode="cat";$("#q").value="";tabs();reset()};
 function reset(){page=1;items=[];end=false;SEEN_TITLES=new Set();$("#grid").innerHTML="";$("#shelves").innerHTML="";$("#spotlight").hidden=true;$("#more").hidden=true;load()}
 
+let LOAD_TOKEN=0;
 async function load(){
   if(busy||end)return;
   if(mode==="cat"&&!cur)return;
   busy=true;
+  const tok=++LOAD_TOKEN;
   const g=$("#grid");
   if(page===1){
     if(mode==="search")g.innerHTML='<div class="sk"></div>'.repeat(9);
@@ -988,7 +977,6 @@ async function load(){
   }
   try{
     const skipVal=(page-1)*24;
-    let batches=[];
     if(mode==="search"){
       const term=$("#q").value.trim();
       if(STRICT&&BLOCKED_SEARCH.test(term)){
@@ -997,78 +985,73 @@ async function load(){
       }
       const nuvioSearch=(MANIFEST?.catalogs||[]).filter(supportsSearch).slice(0,2);
       const jobs=[
-        ...nuvioSearch.map(c=>get(`${NUVIO_BASE}/catalog/${encodeURIComponent(c.type)}/${encodeURIComponent(c.id)}/search=${encodeURIComponent(term)}.json`).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"nuvio",NUVIO_BASE,c.type)))),
-        get(`${CINEMETA_BASE}/catalog/movie/top/search=${encodeURIComponent(term)}.json`).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"cinemeta",CINEMETA_BASE,"movie"))),
-        get(`${CINEMETA_BASE}/catalog/series/top/search=${encodeURIComponent(term)}.json`).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"cinemeta",CINEMETA_BASE,"series"))),
-        get(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(term)}`).then(t=>(JSON.parse(t)||[]).map(x=>tvmazeCard(x.show)).filter(Boolean)),
-        get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(term)}&limit=15&sfw=true`).then(t=>(JSON.parse(t).data||[]).map(jikanCard))
+        getFast(`${CINEMETA_BASE}/catalog/movie/top/search=${encodeURIComponent(term)}.json`,5000).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"cinemeta",CINEMETA_BASE,"movie"))),
+        getFast(`${CINEMETA_BASE}/catalog/series/top/search=${encodeURIComponent(term)}.json`,5000).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"cinemeta",CINEMETA_BASE,"series"))),
+        getFast(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(term)}`,5000).then(t=>(JSON.parse(t)||[]).map(x=>tvmazeCard(x.show)).filter(Boolean)),
+        getFast(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(term)}&limit=15&sfw=true`,5000).then(t=>(JSON.parse(t).data||[]).map(jikanCard)),
+        ...nuvioSearch.map(c=>getFast(`${NUVIO_BASE}/catalog/${encodeURIComponent(c.type)}/${encodeURIComponent(c.id)}/search=${encodeURIComponent(term)}.json`,5000).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"nuvio",NUVIO_BASE,c.type))))
       ];
-      const settled=await Promise.allSettled(jobs);
-      const merged=[];
-      settled.forEach(r=>{if(r.status==="fulfilled")merged.push(...r.value)});
-      const clean=dedupeCards(merged);
-      g.innerHTML="";
-      if(!clean.length)g.innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides adult/romance titles.</small></div>';
-      items=items.concat(clean);
-      draw(clean);
-      verifyCards(clean);
+      let cleared=false;
+      await Promise.allSettled(jobs.map(p=>p.then(list=>{
+        if(tok!==LOAD_TOKEN)return;
+        const clean=dedupeCards(list);
+        if(!cleared){g.innerHTML="";cleared=true}
+        if(clean.length){items=items.concat(clean);draw(clean)}
+      })));
+      if(tok!==LOAD_TOKEN)return;
+      if(!cleared)g.innerHTML="";
+      if(!items.length)g.innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides adult/romance titles.</small></div>';
       end=true;
       busy=false;$("#more").hidden=true;return;
     }
 
+    let jobs=[];
     if(cur.kind==="discover"){
       const nCats=CATALOG.filter(c=>c.kind==="nuvio").slice(0,2).map(c=>c.cat);
-      const jobs=[
-        ...nCats.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list}))),
+      jobs=[
         fetchCinemeta("movie","top",skipVal).then(list=>({label:"Popular Movies",list})),
         fetchCinemeta("series","top",skipVal).then(list=>({label:"Popular Series",list})),
-        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"Top Charts (India)",list})),fetchTVMaze(0).then(list=>({label:"TV Highlights",list}))]:[])
+        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"Top Charts (India)",list})),fetchTVMaze(0).then(list=>({label:"TV Highlights",list}))]:[]),
+        ...nCats.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list})))
       ];
-      const settled=await Promise.allSettled(jobs);
-      settled.forEach(r=>{if(r.status==="fulfilled")batches.push(r.value)});
       if(page>=4)end=true;
     }else if(cur.kind==="movies"){
       const nMovies=CATALOG.filter(c=>c.kind==="nuvio"&&c.cat.type==="movie").slice(0,2).map(c=>c.cat);
-      const jobs=[
-        ...nMovies.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list}))),
+      jobs=[
         fetchCinemeta("movie","top",skipVal).then(list=>({label:"Top Movies",list})),
         fetchCinemeta("movie","imdbRating",skipVal).then(list=>({label:"Top Rated Movies",list})),
-        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"India Top Movies",list})),fetchITunesMovies("us").then(list=>({label:"Global Top Movies",list}))]:[])
+        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"India Top Movies",list})),fetchITunesMovies("us").then(list=>({label:"Global Top Movies",list}))]:[]),
+        ...nMovies.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list})))
       ];
-      const settled=await Promise.allSettled(jobs);
-      settled.forEach(r=>{if(r.status==="fulfilled")batches.push(r.value)});
       if(page>=4)end=true;
     }else if(cur.kind==="series"){
       const nSeries=CATALOG.filter(c=>c.kind==="nuvio"&&c.cat.type==="series").slice(0,2).map(c=>c.cat);
-      const jobs=[
-        ...nSeries.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list}))),
+      jobs=[
         fetchCinemeta("series","top",skipVal).then(list=>({label:"Top Series",list})),
         fetchCinemeta("series","imdbRating",skipVal).then(list=>({label:"Top Rated Series",list})),
-        fetchTVMaze(page-1).then(list=>({label:"TVMaze Shows",list}))
+        fetchTVMaze(page-1).then(list=>({label:"TVMaze Shows",list})),
+        ...nSeries.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list})))
       ];
-      const settled=await Promise.allSettled(jobs);
-      settled.forEach(r=>{if(r.status==="fulfilled")batches.push(r.value)});
       if(page>=4)end=true;
     }else if(cur.kind==="anime"){
-      const list=await fetchJikanTop(page);
-      batches.push({label:"Top Anime",list});
-      if(!list.length||page>=4)end=true;
+      jobs=[fetchJikanTop(page).then(list=>({label:"Top Anime",list}))];
+      if(page>=4)end=true;
     }else if(cur.kind==="nuvio"){
-      const list=await fetchStremioCatalog(NUVIO_BASE,"nuvio",cur.cat.type,cur.cat.id,skipVal);
-      batches.push({label:cur.cat.rawName,list});
-      if(!list.length)end=true;
+      jobs=[fetchStremioCatalog(NUVIO_BASE,"nuvio",cur.cat.type,cur.cat.id,skipVal).then(list=>({label:cur.cat.rawName,list}))];
     }
 
-    $("#shelves").querySelectorAll(".loading-row").forEach(n=>n.remove());
-    let addedAny=false;
-    for(const b of batches){
+    let cleared=false,addedAny=false;
+    await Promise.allSettled(jobs.map(p=>p.then(b=>{
+      if(tok!==LOAD_TOKEN)return;
       const clean=dedupeCards(b.list);
-      if(!clean.length)continue;
+      if(!cleared){$("#shelves").querySelectorAll(".loading-row").forEach(n=>n.remove());cleared=true}
+      if(!clean.length)return;
       addedAny=true;
       items=items.concat(clean);
       draw(clean,b.label);
-      verifyCards(clean);
-    }
+    })));
+    if(tok!==LOAD_TOKEN)return;
+    $("#shelves").querySelectorAll(".loading-row").forEach(n=>n.remove());
     if(!addedAny&&items.length===0){
       $("#shelves").innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides adult/romance titles — you can change it in ⚙.</small></div>';
       end=true;
