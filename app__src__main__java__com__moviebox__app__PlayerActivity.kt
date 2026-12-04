@@ -1,5 +1,7 @@
 package com.moviebox.app
 
+import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.net.Uri
@@ -283,12 +285,24 @@ class PlayerActivity : AppCompatActivity() {
             .setMessage("The built-in player doesn't support this video. Open it in another player app (VLC, MX Player...)?")
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Open") { _, _ ->
-                val i = android.content.Intent(android.content.Intent.ACTION_VIEW)
+                val i = Intent(Intent.ACTION_VIEW)
                     .setDataAndType(Uri.parse(sources[si].first), "video/*")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 i.putExtra("headers", arrayOf("Referer", "$base/", "Origin", base, "User-Agent", UA))
                 i.putExtra("title", title)
+                val chooser = Intent.createChooser(i, "Open with").apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra(
+                        Intent.EXTRA_EXCLUDE_COMPONENTS,
+                        arrayOf(
+                            ComponentName(this@PlayerActivity, PlayerActivity::class.java),
+                            ComponentName(this@PlayerActivity, MainActivity::class.java)
+                        )
+                    )
+                }
                 try {
-                    startActivity(android.content.Intent.createChooser(i, "Open with"))
+                    startActivity(chooser)
+                    finish()
                 } catch (e: Exception) {
                     Toast.makeText(this, "No other player app found", Toast.LENGTH_LONG).show()
                 }
@@ -302,7 +316,7 @@ class PlayerActivity : AppCompatActivity() {
             .setTitle("Dub / language version")
             .setItems(labels.toTypedArray()) { _, which ->
                 if (which != dubIdx) {
-                    setResult(RESULT_OK, android.content.Intent()
+                    setResult(RESULT_OK, Intent()
                         .putExtra("dub", which)
                         .putExtra("pos", player?.currentPosition ?: 0L))
                     finish()
@@ -431,7 +445,7 @@ class PlayerActivity : AppCompatActivity() {
                     val dur = p.duration
                     if (dur != C.TIME_UNSET && dur > 0L && dur < 600_000L) {
                         Toast.makeText(this@PlayerActivity, "Only a trailer is available for this title", Toast.LENGTH_LONG).show()
-                        setResult(RESULT_OK, android.content.Intent().putExtra("trailerOf", detailPath))
+                        setResult(RESULT_OK, Intent().putExtra("trailerOf", detailPath))
                         finish()
                     }
                 }
