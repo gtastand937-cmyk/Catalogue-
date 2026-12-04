@@ -39,6 +39,9 @@ class PlayerActivity : AppCompatActivity() {
     private var subs: List<Triple<String, String, String>> = emptyList()
     private var base = "https://officialmoviebox.com"
     private var title = ""
+    private var isMovie = false
+    private var detailPath = ""
+    private var trailerChecked = false
     private var si = 0 // source index
     private var vi = 0 // header variant index
     private lateinit var info: TextView
@@ -64,7 +67,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun say(s: String) {
         lines.add(s)
         while (lines.size > 6) lines.removeAt(0)
-        info.text = "URL: " + sources[si].first.take(110) + "\n" + lines.joinToString("\n")
+        info.text = lines.joinToString("\n")
         info.visibility = View.VISIBLE
     }
 
@@ -95,6 +98,8 @@ class PlayerActivity : AppCompatActivity() {
         val d = JSONObject(intent.getStringExtra("data") ?: "{}")
         base = d.optString("base", base)
         title = d.optString("title", "")
+        isMovie = d.optBoolean("movie", false)
+        detailPath = d.optString("path", "")
         val sa = d.getJSONArray("sources")
         sources = (0 until sa.length()).map {
             val o = sa.getJSONObject(it)
@@ -205,7 +210,6 @@ class PlayerActivity : AppCompatActivity() {
         playerView.player = p
 
         val (url, type, q) = sources[si]
-        say("Loading source ${si + 1}/${sources.size} ($type ${q}p)")
 
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -215,12 +219,24 @@ class PlayerActivity : AppCompatActivity() {
                     null -> error.message ?: ""
                     else -> c.javaClass.simpleName + ": " + (c.message ?: "")
                 }
-                say("FAILED ${error.errorCodeName} $detail")
+                say("Playback problem: ${error.errorCodeName} $detail")
                 val at = p.currentPosition
                 playerView.post {
                     if (vi < 2) { vi++; load(at) }
                     else if (si < sources.size - 1) { si++; vi = 0; load(0) }
-                    else say("All sources failed.")
+                    else say("Couldn't play this title.")
+                }
+            }
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_READY && isMovie && !trailerChecked) {
+                    trailerChecked = true
+                    val dur = p.duration
+                    // A real film is far longer than 10 minutes; anything shorter is a trailer.
+                    if (dur != C.TIME_UNSET && dur > 0L && dur < 600_000L) {
+                        Toast.makeText(this@PlayerActivity, "Only a trailer is available for this title", Toast.LENGTH_LONG).show()
+                        setResult(RESULT_OK, android.content.Intent().putExtra("trailerOf", detailPath))
+                        finish()
+                    }
                 }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {

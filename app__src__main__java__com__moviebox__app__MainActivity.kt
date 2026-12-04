@@ -9,6 +9,7 @@ import android.webkit.WebChromeClient
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -19,6 +20,10 @@ const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
 
 class MainActivity : AppCompatActivity() {
     private lateinit var web: WebView
+    private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val p = r.data?.getStringExtra("trailerOf")
+        if (!p.isNullOrEmpty()) web.evaluateJavascript("window.__trailerOnly(" + JSONObject.quote(p) + ")", null)
+    }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,7 +79,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun playNative(json: String) {
             runOnUiThread {
-                startActivity(Intent(this@MainActivity, PlayerActivity::class.java).putExtra("data", json))
+                playerLauncher.launch(Intent(this@MainActivity, PlayerActivity::class.java).putExtra("data", json))
             }
         }
     }

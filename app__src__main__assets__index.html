@@ -636,7 +636,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{
   </div>
 </div>
 <div id="sheet">
-  <h4>Quality &amp; links</h4><div id="srcs"></div>
+  <h4>Quality</h4><div id="srcs"></div>
   <h4>Subtitles</h4><select id="sub" hidden></select><small id="nosub" style="color:var(--mu)">No subtitles for this stream</small>
   <button class="sn" id="shut" style="margin-top:14px;width:100%">Done</button>
 </div>
@@ -651,7 +651,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{
   <input id="u4" placeholder="paste your themoviedb.org API key">
   <button class="more" id="pinBtn" style="margin:12px 0 0;width:100%"></button>
   <button class="more" id="strictBtn" style="margin:14px 0 0;width:100%"></button>
-  <small style="color:#9a9aae;display:block;margin-top:6px">OFF = everything the provider offers is shown. ON = hides adult, romance and mature content.</small>
+  <small style="color:#9a9aae;display:block;margin-top:6px">ON (default) = hides adult, romance and mature content everywhere. Turning it OFF needs your PIN if one is set.</small>
   <button class="more" id="save" style="margin:16px 0 0;width:100%">Save &amp; reload</button>
 </div></div>
 
@@ -760,7 +760,7 @@ function findDetail(v,seen=new Set()){
 // Filters titles and metadata carrying adult/18+ labels or explicit-content signals.
 // External catalogue metadata can be incomplete or inaccurate, so no third-party
 // catalogue filter can honestly guarantee that every unsuitable item is identified.
-let STRICT=false;try{STRICT=localStorage.getItem("safe2")==="1"}catch(e){} // Safe mode: OFF by default = show everything the provider offers
+let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){} // Adult lock: ON by default
 const STRICT_GENRE=/\b(romance|erotic|adult|sexploitation|mature|softcore|hentai|ecchi)\b/i;
 const KIDS_GENRE=/\b(animation|animated|family|kids|children|cartoon)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
@@ -847,6 +847,50 @@ function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mo
 $("#tabs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;cur=CATALOG[i];mode="cat";$("#q").value="";tabs();reset()};
 function reset(){page=1;items=[];end=false;$("#grid").innerHTML="";$("#shelves").innerHTML="";$("#spotlight").hidden=true;$("#more").hidden=true;load()}
 
+// ---- availability: hide titles that have no playable stream ----
+const AV=(()=>{try{return JSON.parse(localStorage.getItem("av2")||"{}")}catch(e){return{}}})();
+const saveAV=()=>{try{localStorage.setItem("av2",JSON.stringify(AV))}catch(e){}};
+const pathOf=x=>String(x.link||"").replace("/moviesDetail/","");
+const noStream=x=>{const a=AV[pathOf(x)];return !!(a&&a.v===0&&Date.now()-a.t<432e5)};
+const tooShort=r=>{const L=sources(r);return L.length>0&&L.every(x=>{const d=Number(x.duration);return d>0&&d<600})};
+async function hasStream(x){
+  const dp=pathOf(x),c=AV[dp];if(c&&Date.now()-c.t<432e5)return c.v===1;
+  let ok=true,known=false;
+  try{
+    const v=await resolvePlaybackSubject({detailPath:dp});
+    if(v&&v.subjectId){
+      let r=await requestPlay(v,false);
+      if(r&&!good(r))r=await requestPlay(v,true,1,1)||r;
+      if(r){known=true;ok=good(r)&&!tooShort(r)}
+    }
+  }catch(e){ok=true;known=false}
+  if(known){AV[dp]={v:ok?1:0,t:Date.now()};saveAV()}
+  return ok;
+}
+let AVQ=[],AVRUN=0;
+async function avPump(){
+  while(AVRUN<3&&AVQ.length){
+    const x=AVQ.shift();AVRUN++;
+    hasStream(x).then(ok=>{
+      if(ok)return;
+      const idx=items.indexOf(x);
+      document.querySelectorAll('[data-i="'+idx+'"]').forEach(n=>{const sh=n.closest(".shelf");n.remove();if(sh&&!sh.querySelector(".c"))sh.remove()});
+    }).finally(()=>{AVRUN--;avPump()});
+  }
+}
+const avObs=("IntersectionObserver" in window)?new IntersectionObserver(es=>es.forEach(e=>{
+  if(!e.isIntersecting)return;avObs.unobserve(e.target);
+  const x=items[Number(e.target.dataset.i)];if(x){AVQ.push(x);avPump()}
+}),{rootMargin:"500px"}):null;
+function verifyAvail(arr){
+  arr.forEach(x=>{const idx=items.indexOf(x);document.querySelectorAll('[data-i="'+idx+'"]').forEach(n=>{if(avObs)avObs.observe(n);else{AVQ.push(x);avPump()}})});
+}
+// Called by the native player when a "movie" turns out to be only a short trailer
+window.__trailerOnly=p=>{
+  AV[p]={v:0,t:Date.now()+2.5e9};saveAV();
+  try{if($("#det").classList.contains("open"))history.back()}catch(e){}
+  setTimeout(()=>{reset();const t=document.createElement("div");t.textContent="That title only has a trailer, so it was removed.";t.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:14px;z-index:99999;font:600 14px system-ui;text-align:center";document.body.appendChild(t);setTimeout(()=>t.remove(),3500)},300);
+};
 async function load(){
   if(busy||end)return;busy=true;
   const g=$("#grid");
@@ -896,7 +940,7 @@ async function load(){
       $("#shelves").querySelectorAll(".loading-row").forEach(node=>node.remove());
     }
     if(!arr.length&&page===1){if(mode==="search")g.innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides unverified titles — you can change it in ⚙.</small></div>';else $("#shelves").innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides unverified titles — you can change it in ⚙.</small></div>';}
-    items=items.concat(arr);draw(arr);verifyCards(arr);page++;
+    arr=arr.filter(x=>!noStream(x));items=items.concat(arr);draw(arr);verifyCards(arr);verifyAvail(arr);page++;
   }catch(err){
     if(page===1){
       const message=`<div class="msg">Couldn't load the first shelf.<br><small>${esc(err.message||"Unknown error")}</small><br><small>Check your connection and try again.</small><br><button onclick="reset()">Retry</button></div>`;
@@ -1125,14 +1169,14 @@ async function play(se,ep){
     if(!good(r)){
       done();ensurePl();
       $("#pst").textContent=r?.data?.limited?"MovieBox is limiting playback for this session. Try again later.":"No playable stream found.";
-      $("#srcs").innerHTML="<div style='color:#9a9aae;font-size:12px;white-space:pre-wrap'>"+esc(LOG.slice(-12).join("\n")||"The provider returned no playable stream. Check the connection and try another title.")+"</div>";
+      $("#srcs").innerHTML="<div style='color:#9a9aae;font-size:13px'>This title isn\u2019t available to stream right now. Try another title.</div>";
       $("#sheet").classList.add("open");return;
     }
     SRC=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(b.q-a.q)||((a.t==="mpd")-(b.t==="mpd")));
-    $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("")+'<div style="margin-top:8px"><button class="sn" id="cp">Copy stream link</button><a class="sn" id="op" target="_blank" rel="noopener" style="text-decoration:none">Open link</a></div><pre id="lg" style="white-space:pre-wrap;word-break:break-all;font-size:11px;color:#9a9aae"></pre>';
+    $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("");
     if(window.Android&&Android.playNative){
       let subs=[];try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}
-      Android.playNative(JSON.stringify({title:$("#pt").textContent,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
+      Android.playNative(JSON.stringify({title:$("#pt").textContent,path:v.detailPath,movie:!se,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
       done();return;
     }
     ensurePl();setSrc(0);
@@ -1156,15 +1200,14 @@ function nextAttempt(why){
   const x=SRC[CUR];if(!x)return false;
   const c=mediaCandidates(x.url);
   if(ATT+1>=c.length){
-    $("#pst").textContent=why+" — all routes failed. Set a Media proxy (⚙) that sends Referer: "+cfg.base;
-    const l=$("#lg");if(l)l.textContent=x.url;$("#sheet").classList.add("open");return false;
+    $("#pst").textContent=why+" — couldn\u2019t play this stream.";
+    $("#sheet").classList.add("open");return false;
   }
   setSrc(CUR,ATT+1);return true;
 }
 async function setSrc(i,att=0){
   const x=SRC[i],vd=$("#vid");CUR=i;ATT=att;
   const U=mediaCandidates(x.url)[att];
-  if($("#op"))$("#op").href=x.url;
   document.querySelectorAll("#srcs .sn").forEach((b,k)=>b.classList.toggle("on",k===i));
   $("#pst").textContent="Playing "+(x.q?x.q+"p ":"")+x.t.toUpperCase()+(att?" (route "+(att+1)+")":"");
   try{
@@ -1212,7 +1255,7 @@ async function loadCaps(x){
 }
 function applySub(){const v=+$("#sub").value,tr=$("#vid").textTracks;for(let i=0;i<tr.length;i++)tr[i].mode=i===v?"showing":"disabled"}
 $("#sub").onchange=applySub;
-$("#srcs").onclick=e=>{const i=e.target.dataset.i;if(i!=null)setSrc(+i);if(e.target.id==="cp"){const u=SRC[CUR].url;try{navigator.clipboard.writeText(u).then(()=>e.target.textContent="Copied ✓")}catch(x){prompt("Stream link",u)}}};
+$("#srcs").onclick=e=>{const i=e.target.dataset.i;if(i!=null)setSrc(+i);};
 $("#vid").onerror=()=>{const e=$("#vid").error;const why="Video error"+(e?" (code "+e.code+")":"");$("#pst").textContent=why;nextAttempt(why)};
 function stopPl(){
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
@@ -1230,8 +1273,8 @@ $("#save").onclick=()=>{
   TMDB=$("#u4").value.trim();cfg.mp=$("#u5").value.trim();try{localStorage.setItem("cfg2",JSON.stringify(cfg));localStorage.setItem("tmdb1",TMDB)}catch(e){}
   $("#set").classList.remove("open");reset();
 };
-const strictLabel=()=>$("#strictBtn").textContent="🛡 Safe mode (content filter): "+(STRICT?"ON":"OFF");
-$("#strictBtn").onclick=()=>{STRICT=!STRICT;try{localStorage.setItem("safe2",STRICT?"1":"0")}catch(e){}strictLabel();reset()};
+const strictLabel=()=>$("#strictBtn").textContent="🔞 Adult lock: "+(STRICT?"ON (adult content blocked)":"OFF");
+$("#strictBtn").onclick=()=>{if(STRICT&&!askPin())return;if(STRICT&&!PIN&&!confirm("Turn OFF the adult-content lock? Adult titles will become visible. Tip: set a Parental PIN first so only you can change this."))return;STRICT=!STRICT;try{localStorage.setItem("safe2",STRICT?"1":"0")}catch(e){}strictLabel();reset()};
 strictLabel();
 const pinLabel=()=>$("#pinBtn").textContent="🔒 Parental PIN: "+(PIN?"SET (needed to open settings)":"not set");
 $("#pinBtn").onclick=()=>{const n=prompt("New PIN (4+ digits). Leave empty to remove.");if(n===null)return;PIN=n.trim();try{localStorage.setItem("pin1",PIN)}catch(e){}pinLabel()};
