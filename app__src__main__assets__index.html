@@ -1096,7 +1096,16 @@ async function play(se,ep){
   let v=await resolvePlaybackSubject(D.vers[D.v]);PB=v;
   RK="pos:"+(D.title||"")+(se?":"+se+":"+ep:"");
   $("#sheet").classList.remove("open");V.playbackRate=1;$("#spd").textContent="1×";showUI();
-  $("#pl").classList.add("open");history.pushState({p:1},"");
+  const NATIVE=!!(window.Android&&Android.playNative);
+  const ensurePl=()=>{if(!$("#pl").classList.contains("open")){$("#pl").classList.add("open");history.pushState({p:1},"")}};
+  let toastEl=null;
+  if(NATIVE){
+    if(window.__loadingStream)return;window.__loadingStream=true;
+    toastEl=document.createElement("div");toastEl.textContent="Loading stream…";
+    toastEl.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:999px;z-index:99999;font:600 14px system-ui";
+    document.body.appendChild(toastEl);
+  }else ensurePl();
+  const done=()=>{window.__loadingStream=false;if(toastEl){toastEl.remove();toastEl=null}};
   $("#pt").textContent=D.title+(se?` · S${se} E${ep}`:"");
   $("#srcs").innerHTML="";$("#sub").hidden=true;LOG=[];$("#pst").textContent="Loading streams…";
   try{
@@ -1114,6 +1123,7 @@ async function play(se,ep){
       r=await requestPlay(v,false,se,ep);
     }
     if(!good(r)){
+      done();ensurePl();
       $("#pst").textContent=r?.data?.limited?"MovieBox is limiting playback for this session. Try again later.":"No playable stream found.";
       $("#srcs").innerHTML="<div style='color:#9a9aae;font-size:12px;white-space:pre-wrap'>"+esc(LOG.slice(-12).join("\n")||"The provider returned no playable stream. Check the connection and try another title.")+"</div>";
       $("#sheet").classList.add("open");return;
@@ -1123,10 +1133,11 @@ async function play(se,ep){
     if(window.Android&&Android.playNative){
       let subs=[];try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}
       Android.playNative(JSON.stringify({title:$("#pt").textContent,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
-      history.back();return;
+      done();return;
     }
-    setSrc(0);
+    ensurePl();setSrc(0);
   }catch(e){
+    done();ensurePl();
     $("#pst").textContent=e.message||"Unable to load streams.";
     $("#sheet").classList.add("open");
   }
