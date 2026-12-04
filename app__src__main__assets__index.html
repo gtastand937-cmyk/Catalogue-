@@ -658,11 +658,12 @@ button:focus-visible,a:focus-visible,input:focus-visible{
 <script>
 const NUVIO_BASE="https://catalog.nuvio.tv/%7B%22language%22%3A%22en-US%22%2C%22region%22%3A%22IN%22%7D";
 const NUVIO_MANIFEST=NUVIO_BASE+"/manifest.json";
+const CINEMETA_BASE="https://v3-cinemeta.strem.io";
 const DEF={wp:"",mp:"",base:"https://officialmoviebox.com",proxy:"https://worker.zendax.me/api/moviebox?url={url}"};
 const $=s=>document.querySelector(s);
 let cfg={...DEF};
 try{Object.assign(cfg,JSON.parse(localStorage.getItem("cfg2")||"{}"))}catch(e){}
-let CATALOG=[],cur=null,skip=0,items=[],busy=false,end=false,mode="cat",MANIFEST=null;
+let CATALOG=[],cur=null,page=1,items=[],busy=false,end=false,mode="cat",MANIFEST=null,SEEN_TITLES=new Set();
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 
 // ---- network: native Android.httpGet -> direct -> proxy ----
@@ -738,7 +739,7 @@ const VC=(()=>{try{return JSON.parse(localStorage.getItem("vc3")||"{}")}catch(e)
 const nrm=t=>String(t||"").toLowerCase().replace(/\s*,?\s*season\s*\d+.*$/i,"").replace(/\s*[\[(].*?[\])]\s*/g," ").replace(/[^a-z0-9]+/g," ").trim();
 const ITUNES_BAD_RATING=/^(?:nc[\s-]?17|tv[\s-]?ma|r|explicit|unrated|18\+?|adults?\s+only)$/i;
 const ADULT_QUERY=/\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|erotica|hentai|ecchi|explicit|hardcore|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated)\b/i;
-const ADULT_RATING=/^(?:16\+|17\+|18\+?|r18|nc[\s-]?17|tv[\s-]?ma|xxx|r|adults?\s+only|not\s+for\s+minors)$/i;
+const ADULT_RATING=/^(?:16\+|17\+|18\+?|r18|nc[\s-]?17|tv[\s-]?ma|xxx|r|rx|r\+|adults?\s+only|not\s+for\s+minors)$/i;
 const RATING_KEYS=/^(rating|agerating|contentrating|maturityrating|certification|classification|parentalrating)$/i;
 let HIDDEN=new Set();try{HIDDEN=new Set(JSON.parse(localStorage.getItem("hidden1")||"[]"))}catch(e){}
 
@@ -813,111 +814,253 @@ function isAllowedTitle(record,detail){
 }
 const BLOCKED_SEARCH=ADULT_QUERY;
 
-// ---- Nuvio Stremio catalogue ----
+// ---- Unified multi-catalogue adapters + global title deduplication ----
+function stremioCard(m,source,baseUrl,fallbackType){
+  const type=m.type||fallbackType||"movie";
+  return {
+    id:String(m.id||""),
+    source,
+    baseUrl,
+    type,
+    title:String(m.name||m.title||"").trim(),
+    image:m.poster||m.background||"",
+    background:m.background||m.poster||"",
+    genres:Array.isArray(m.genres)?m.genres:[],
+    description:m.description||"",
+    releaseInfo:m.releaseInfo||"",
+    imdbRating:m.imdbRating||""
+  };
+}
+function tvmazeCard(s){
+  const img=s.image?.original||s.image?.medium||"";
+  return {
+    id:String(s.id||""),
+    source:"tvmaze",
+    type:"series",
+    title:String(s.name||"").trim(),
+    image:img,
+    background:img,
+    genres:Array.isArray(s.genres)?s.genres:[],
+    description:String(s.summary||"").replace(/<[^>]+>/g,""),
+    releaseInfo:String(s.premiered||"").slice(0,4),
+    imdbRating:s.rating?.average?String(s.rating.average):""
+  };
+}
+function itunesCard(e){
+  const imgs=e["im:image"]||[];
+  const big=(imgs[imgs.length-1]?.label||"").replace(/\/\d+x\d+bb\./,"/600x900bb.");
+  const name=e["im:name"]?.label||e.title?.label||"";
+  return {
+    id:String(e.id?.attributes?.["im:id"]||name),
+    source:"itunes",
+    type:"movie",
+    title:String(name).trim(),
+    image:big,
+    background:big,
+    genres:e.category?.attributes?.label?[e.category.attributes.label]:[],
+    description:e.summary?.label||"",
+    releaseInfo:String(e["im:releaseDate"]?.label||"").slice(0,4),
+    imdbRating:""
+  };
+}
+function jikanCard(a){
+  const img=a.images?.jpg?.large_image_url||a.images?.jpg?.image_url||"";
+  const genres=[...(a.genres||[]),...(a.themes||[])].map(g=>g.name).filter(Boolean);
+  return {
+    id:String(a.mal_id||""),
+    source:"jikan",
+    type:a.type==="Movie"?"movie":"series",
+    title:String(a.title_english||a.title||"").trim(),
+    image:img,
+    background:img,
+    genres,
+    description:a.synopsis||"",
+    releaseInfo:String(a.year||a.aired?.prop?.from?.year||""),
+    imdbRating:a.score?String(a.score):"",
+    rating:a.rating||""
+  };
+}
+
+// Deduplicate strictly by normalized title name across all catalogues, sharing posters/metadata
+function dedupeCards(list){
+  const out=[];
+  for(const c of list){
+    if(!c||!c.id||!c.title)continue;
+    if(!isAllowedTitle(c,false))continue;
+    const key=nrm(c.title);
+    if(!key)continue;
+    if(SEEN_TITLES.has(key)){
+      // Share missing poster/description/genres into the already-kept card if needed
+      const existing=items.find(x=>nrm(x.title)===key)||out.find(x=>nrm(x.title)===key);
+      if(existing){
+        if(!existing.image&&c.image)existing.image=c.image;
+        if(!existing.background&&c.background)existing.background=c.background;
+        if(!existing.description&&c.description)existing.description=c.description;
+        if((!existing.genres||!existing.genres.length)&&c.genres?.length)existing.genres=c.genres;
+      }
+      continue;
+    }
+    if(!c.image)continue;
+    SEEN_TITLES.add(key);
+    out.push(c);
+  }
+  return out;
+}
+
+async function fetchStremioCatalog(baseUrl,source,type,id,skipVal=0){
+  const suffix=skipVal>0?`/skip=${skipVal}.json`:".json";
+  const j=JSON.parse(await get(`${baseUrl}/catalog/${encodeURIComponent(type)}/${encodeURIComponent(id)}${suffix}`));
+  return (Array.isArray(j.metas)?j.metas:[]).map(m=>stremioCard(m,source,baseUrl,type));
+}
+async function fetchCinemeta(type,id,skipVal=0){
+  return fetchStremioCatalog(CINEMETA_BASE,"cinemeta",type,id,skipVal);
+}
+async function fetchTVMaze(pageIdx=0){
+  const arr=JSON.parse(await get(`https://api.tvmaze.com/shows?page=${pageIdx}`));
+  return (Array.isArray(arr)?arr.slice(0,40):[]).map(tvmazeCard);
+}
+async function fetchITunesMovies(cc="in"){
+  const j=JSON.parse(await get(`https://itunes.apple.com/${cc}/rss/topmovies/limit=30/json`));
+  const entries=j?.feed?.entry||[];
+  return (Array.isArray(entries)?entries:[]).map(itunesCard);
+}
+async function fetchJikanTop(pageNum=1){
+  const j=JSON.parse(await get(`https://api.jikan.moe/v4/top/anime?page=${pageNum}&limit=25&sfw=true`));
+  return (Array.isArray(j.data)?j.data:[]).map(jikanCard);
+}
+
 function supportsSearch(cat){
   return (cat.extra&&cat.extra.some(e=>e.name==="search"))||(cat.extraSupported&&cat.extraSupported.includes("search"));
 }
 function requiresExtra(cat){
   return !!(cat.extra&&cat.extra.some(e=>e.isRequired));
 }
+
 async function initCatalog(){
   if(CATALOG.length)return;
+  const nuvioCats=[];
   try{
     MANIFEST=JSON.parse(await get(NUVIO_MANIFEST));
     const all=Array.isArray(MANIFEST.catalogs)?MANIFEST.catalogs:[];
-    CATALOG=all.filter(c=>!requiresExtra(c)).map(c=>({
-      id:c.id,
-      type:c.type,
-      title:c.name?`${c.name}${c.type==="series"&&!/series|show|tv/i.test(c.name)?" (Series)":c.type==="movie"&&!/movie|film/i.test(c.name)?" (Movies)":""}`:c.id,
-      rawName:c.name||c.id,
-      extra:c.extra||[],
-      extraSupported:c.extraSupported||[]
+    all.filter(c=>!requiresExtra(c)).forEach(c=>nuvioCats.push({
+      id:c.id,type:c.type,
+      name:c.name?`${c.name}${c.type==="series"&&!/series|show|tv/i.test(c.name)?" (Series)":c.type==="movie"&&!/movie|film/i.test(c.name)?" (Movies)":""}`:c.id,
+      rawName:c.name||c.id
     }));
-    if(!CATALOG.length)throw new Error("No browsable catalogs in manifest");
-    cur=CATALOG[0];
-    tabs();
-    load();
-  }catch(err){
-    $("#shelves").innerHTML=`<div class="msg">Couldn't load Nuvio catalogue.<br><small>${esc(err.message||"Network error")}</small><br><button onclick="CATALOG=[];initCatalog()">Retry</button></div>`;
-  }
+  }catch(e){}
+
+  CATALOG=[
+    {title:"Discover",kind:"discover"},
+    {title:"Movies",kind:"movies"},
+    {title:"Series",kind:"series"},
+    {title:"Anime",kind:"anime"},
+    ...nuvioCats.map(c=>({title:c.name,kind:"nuvio",cat:c}))
+  ];
+  cur=CATALOG[0];
+  tabs();
+  load();
 }
 function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${esc(c.title)}</button>`).join("")}
 $("#tabs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;cur=CATALOG[i];mode="cat";$("#q").value="";tabs();reset()};
-function reset(){skip=0;items=[];end=false;$("#grid").innerHTML="";$("#shelves").innerHTML="";$("#spotlight").hidden=true;$("#more").hidden=true;load()}
-
-function mapMetaCard(m,fallbackType){
-  const type=m.type||fallbackType||"movie";
-  return {
-    id:m.id,
-    type,
-    title:m.name||m.title||"",
-    image:m.poster||m.background||"",
-    background:m.background||m.poster||"",
-    genres:m.genres||[],
-    description:m.description||"",
-    releaseInfo:m.releaseInfo||"",
-    imdbRating:m.imdbRating||""
-  };
-}
+function reset(){page=1;items=[];end=false;SEEN_TITLES=new Set();$("#grid").innerHTML="";$("#shelves").innerHTML="";$("#spotlight").hidden=true;$("#more").hidden=true;load()}
 
 async function load(){
   if(busy||end)return;
   if(mode==="cat"&&!cur)return;
   busy=true;
   const g=$("#grid");
-  if(skip===0){
+  if(page===1){
     if(mode==="search")g.innerHTML='<div class="sk"></div>'.repeat(9);
     else $("#shelves").innerHTML='<div class="loading-row" aria-hidden="true"><i></i><i></i><i></i><i></i></div>';
   }
   try{
-    let arr=[];
+    const skipVal=(page-1)*24;
+    let batches=[];
     if(mode==="search"){
       const term=$("#q").value.trim();
       if(STRICT&&BLOCKED_SEARCH.test(term)){
         g.innerHTML='<div class="msg">This search is blocked by the strict adult-content filter.</div>';
         busy=false;$("#more").hidden=true;return;
       }
-      const allCats=(MANIFEST&&Array.isArray(MANIFEST.catalogs))?MANIFEST.catalogs:CATALOG;
-      let searchCats=allCats.filter(supportsSearch);
-      if(!searchCats.length)searchCats=allCats.slice(0,2);
-      // Deduplicate by type+id
-      const seenCat=new Set();
-      searchCats=searchCats.filter(c=>{const k=c.type+":"+c.id;if(seenCat.has(k))return false;seenCat.add(k);return true}).slice(0,4);
-      const resList=await Promise.allSettled(searchCats.map(c=>
-        get(`${NUVIO_BASE}/catalog/${encodeURIComponent(c.type)}/${encodeURIComponent(c.id)}/search=${encodeURIComponent(term)}.json`)
-          .then(t=>({c,metas:(JSON.parse(t).metas||[])}))
-      ));
-      const seenIds=new Set();
-      resList.forEach(r=>{
-        if(r.status!=="fulfilled")return;
-        for(const m of r.value.metas){
-          const key=(m.type||r.value.c.type)+":"+m.id;
-          if(!m.id||seenIds.has(key))continue;
-          const card=mapMetaCard(m,r.value.c.type);
-          if(!card.title||!isAllowedTitle(card,false))continue;
-          seenIds.add(key);
-          arr.push(card);
-        }
-      });
+      const nuvioSearch=(MANIFEST?.catalogs||[]).filter(supportsSearch).slice(0,2);
+      const jobs=[
+        ...nuvioSearch.map(c=>get(`${NUVIO_BASE}/catalog/${encodeURIComponent(c.type)}/${encodeURIComponent(c.id)}/search=${encodeURIComponent(term)}.json`).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"nuvio",NUVIO_BASE,c.type)))),
+        get(`${CINEMETA_BASE}/catalog/movie/top/search=${encodeURIComponent(term)}.json`).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"cinemeta",CINEMETA_BASE,"movie"))),
+        get(`${CINEMETA_BASE}/catalog/series/top/search=${encodeURIComponent(term)}.json`).then(t=>(JSON.parse(t).metas||[]).map(m=>stremioCard(m,"cinemeta",CINEMETA_BASE,"series"))),
+        get(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(term)}`).then(t=>(JSON.parse(t)||[]).map(x=>tvmazeCard(x.show)).filter(Boolean)),
+        get(`https://api.jikan.moe/v4/anime?q=${encodeURIComponent(term)}&limit=15&sfw=true`).then(t=>(JSON.parse(t).data||[]).map(jikanCard))
+      ];
+      const settled=await Promise.allSettled(jobs);
+      const merged=[];
+      settled.forEach(r=>{if(r.status==="fulfilled")merged.push(...r.value)});
+      const clean=dedupeCards(merged);
+      g.innerHTML="";
+      if(!clean.length)g.innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides adult/romance titles.</small></div>';
+      items=items.concat(clean);
+      draw(clean);
+      verifyCards(clean);
       end=true;
-    }else{
-      const suffix=skip>0?`/skip=${skip}.json`:".json";
-      const j=JSON.parse(await get(`${NUVIO_BASE}/catalog/${encodeURIComponent(cur.type)}/${encodeURIComponent(cur.id)}${suffix}`));
-      const metas=Array.isArray(j.metas)?j.metas:[];
-      if(!metas.length)end=true;
-      arr=metas.map(m=>mapMetaCard(m,cur.type)).filter(c=>c.id&&c.title&&isAllowedTitle(c,false));
-      skip+=metas.length;
-      if(metas.length<10)end=true;
+      busy=false;$("#more").hidden=true;return;
     }
-    if(skip===0&&mode==="search")g.innerHTML="";
-    if(mode!=="search")$("#shelves").querySelectorAll(".loading-row").forEach(n=>n.remove());
-    if(!arr.length&&items.length===0){
-      const empty='<div class="msg">Nothing found.<br><small>Strict safe mode hides adult/romance titles — you can change it in ⚙.</small></div>';
-      if(mode==="search")g.innerHTML=empty;else $("#shelves").innerHTML=empty;
+
+    if(cur.kind==="discover"){
+      const nCats=CATALOG.filter(c=>c.kind==="nuvio").slice(0,2).map(c=>c.cat);
+      const jobs=[
+        ...nCats.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list}))),
+        fetchCinemeta("movie","top",skipVal).then(list=>({label:"Popular Movies",list})),
+        fetchCinemeta("series","top",skipVal).then(list=>({label:"Popular Series",list})),
+        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"Top Charts (India)",list})),fetchTVMaze(0).then(list=>({label:"TV Highlights",list}))]:[])
+      ];
+      const settled=await Promise.allSettled(jobs);
+      settled.forEach(r=>{if(r.status==="fulfilled")batches.push(r.value)});
+      if(page>=4)end=true;
+    }else if(cur.kind==="movies"){
+      const nMovies=CATALOG.filter(c=>c.kind==="nuvio"&&c.cat.type==="movie").slice(0,2).map(c=>c.cat);
+      const jobs=[
+        ...nMovies.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list}))),
+        fetchCinemeta("movie","top",skipVal).then(list=>({label:"Top Movies",list})),
+        fetchCinemeta("movie","imdbRating",skipVal).then(list=>({label:"Top Rated Movies",list})),
+        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"India Top Movies",list})),fetchITunesMovies("us").then(list=>({label:"Global Top Movies",list}))]:[])
+      ];
+      const settled=await Promise.allSettled(jobs);
+      settled.forEach(r=>{if(r.status==="fulfilled")batches.push(r.value)});
+      if(page>=4)end=true;
+    }else if(cur.kind==="series"){
+      const nSeries=CATALOG.filter(c=>c.kind==="nuvio"&&c.cat.type==="series").slice(0,2).map(c=>c.cat);
+      const jobs=[
+        ...nSeries.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list}))),
+        fetchCinemeta("series","top",skipVal).then(list=>({label:"Top Series",list})),
+        fetchCinemeta("series","imdbRating",skipVal).then(list=>({label:"Top Rated Series",list})),
+        fetchTVMaze(page-1).then(list=>({label:"TVMaze Shows",list}))
+      ];
+      const settled=await Promise.allSettled(jobs);
+      settled.forEach(r=>{if(r.status==="fulfilled")batches.push(r.value)});
+      if(page>=4)end=true;
+    }else if(cur.kind==="anime"){
+      const list=await fetchJikanTop(page);
+      batches.push({label:"Top Anime",list});
+      if(!list.length||page>=4)end=true;
+    }else if(cur.kind==="nuvio"){
+      const list=await fetchStremioCatalog(NUVIO_BASE,"nuvio",cur.cat.type,cur.cat.id,skipVal);
+      batches.push({label:cur.cat.rawName,list});
+      if(!list.length)end=true;
     }
-    items=items.concat(arr);
-    draw(arr);
-    verifyCards(arr);
+
+    $("#shelves").querySelectorAll(".loading-row").forEach(n=>n.remove());
+    let addedAny=false;
+    for(const b of batches){
+      const clean=dedupeCards(b.list);
+      if(!clean.length)continue;
+      addedAny=true;
+      items=items.concat(clean);
+      draw(clean,b.label);
+      verifyCards(clean);
+    }
+    if(!addedAny&&items.length===0){
+      $("#shelves").innerHTML='<div class="msg">Nothing found.<br><small>Strict safe mode hides adult/romance titles — you can change it in ⚙.</small></div>';
+      end=true;
+    }
+    page++;
   }catch(err){
     if(items.length===0){
       const message=`<div class="msg">Couldn't load catalogue.<br><small>${esc(err.message||"Unknown error")}</small><br><button onclick="reset()">Retry</button></div>`;
@@ -927,7 +1070,7 @@ async function load(){
   busy=false;$("#more").hidden=end||!items.length;
 }
 
-function draw(arr){
+function draw(arr,label){
   if(mode==="search"){
     const g=$("#grid");
     const base=items.length-arr.length;
@@ -938,20 +1081,17 @@ function draw(arr){
     const featured=items[0];
     $("#spotlight").style.backgroundImage=`url('${esc(featured.background||featured.image)}')`;
     $("#spot-title").textContent=featured.title;
-    $("#spot-sub").textContent=featured.description?featured.description.slice(0,120)+(featured.description.length>120?"…":""):"A standout pick from "+cur.rawName;
+    $("#spot-sub").textContent=featured.description?featured.description.slice(0,120)+(featured.description.length>120?"…":""):"Featured pick";
     $("#spotlight").hidden=false;
     $("#spot-open").onclick=()=>openDet(featured);
   }
   const shelves=$("#shelves");
-  const start=items.length-arr.length;
   const groups=[];
-  for(let i=0;i<arr.length;i+=12)groups.push(arr.slice(i,i+12));
+  for(let i=0;i<arr.length;i+=16)groups.push(arr.slice(i,i+16));
   groups.forEach((group,idx)=>{
     const shelf=document.createElement("section");
     shelf.className="shelf";
-    const heading=start===0
-      ?(idx===0?cur.rawName:cur.rawName+" · more")
-      :cur.rawName+" · page";
+    const heading=idx===0?(label||cur.title):(label||cur.title)+" · more";
     shelf.innerHTML=`<div class="shelf-head"><h2>${esc(heading)}</h2><span>${group.length} titles</span></div><div class="shelf-track"></div>`;
     const track=shelf.querySelector(".shelf-track");
     group.forEach(x=>{
@@ -969,10 +1109,10 @@ function draw(arr){
       img.src=x.image;
       img.onerror=()=>{img.style.display="none";posterBox.style.backgroundImage=`url('${esc(x.image)}')`};
       posterBox.appendChild(img);
-      const label=document.createElement("div");
-      label.className="t";
-      label.textContent=x.title;
-      card.append(posterBox,label);
+      const tEl=document.createElement("div");
+      tEl.className="t";
+      tEl.textContent=x.title;
+      card.append(posterBox,tEl);
       track.appendChild(card);
     });
     shelves.appendChild(shelf);
@@ -987,15 +1127,42 @@ document.addEventListener("click",e=>{
 });
 $("#grid").onclick=e=>{const c=e.target.closest(".c");if(c)openDet(items[c.dataset.i])};
 
-// ---- detail (from Nuvio meta endpoint) ----
+// ---- detail (shared across Nuvio, Cinemeta, TVMaze, Jikan, iTunes) ----
 async function openDet(it){
   $("#det").classList.add("open");history.pushState({d:1},"");
   $("#det").scrollTop=0;
   $("#hero").style.backgroundImage=`url('${esc(it.background||it.image)}')`;
   $("#dbody").innerHTML=`<h2>${esc(it.title)}</h2><p>Loading…</p>`;
   try{
-    const j=JSON.parse(await get(`${NUVIO_BASE}/meta/${encodeURIComponent(it.type)}/${encodeURIComponent(it.id)}.json`));
-    const m=j.meta||j;
+    let m=null;
+    if(it.source==="nuvio"||it.source==="cinemeta"){
+      const baseUrl=it.baseUrl||(it.source==="cinemeta"?CINEMETA_BASE:NUVIO_BASE);
+      const j=JSON.parse(await get(`${baseUrl}/meta/${encodeURIComponent(it.type)}/${encodeURIComponent(it.id)}.json`));
+      m=j.meta||j;
+    }else if(it.source==="tvmaze"){
+      const s=JSON.parse(await get(`https://api.tvmaze.com/shows/${encodeURIComponent(it.id)}?embed=episodes`));
+      const eps=(s._embedded?.episodes||[]).map(ep=>({season:ep.season,episode:ep.number,title:ep.name||""}));
+      m={
+        id:String(s.id),type:"series",name:s.name,poster:s.image?.original||it.image,background:s.image?.original||it.background,
+        genres:s.genres||it.genres,description:String(s.summary||it.description||"").replace(/<[^>]+>/g,""),
+        releaseInfo:String(s.premiered||it.releaseInfo||"").slice(0,4),imdbRating:s.rating?.average?String(s.rating.average):it.imdbRating,
+        country:s.network?.country?.name||"",videos:eps
+      };
+    }else if(it.source==="jikan"){
+      const j=JSON.parse(await get(`https://api.jikan.moe/v4/anime/${encodeURIComponent(it.id)}/full`));
+      const a=j.data||j;
+      const totalEps=Number(a.episodes||0);
+      const vids=it.type==="series"&&totalEps>0?Array.from({length:Math.min(totalEps,200)},(_,i)=>({season:1,episode:i+1,title:""})):[];
+      m={
+        id:String(a.mal_id||it.id),type:it.type,name:a.title_english||a.title||it.title,
+        poster:a.images?.jpg?.large_image_url||it.image,background:a.images?.jpg?.large_image_url||it.background,
+        genres:[...(a.genres||[]),...(a.themes||[])].map(g=>g.name),description:a.synopsis||it.description,
+        releaseInfo:String(a.year||it.releaseInfo||""),imdbRating:a.score?String(a.score):it.imdbRating,
+        rating:a.rating||"",videos:vids
+      };
+    }else{
+      m={id:it.id,type:it.type,name:it.title,poster:it.image,background:it.background,genres:it.genres,description:it.description,releaseInfo:it.releaseInfo,imdbRating:it.imdbRating,videos:[]};
+    }
     if(!m||!m.name)throw new Error("No detail data found");
     if(!isAllowedTitle({...m,title:m.name||it.title},true)){
       $("#det").classList.remove("open");
