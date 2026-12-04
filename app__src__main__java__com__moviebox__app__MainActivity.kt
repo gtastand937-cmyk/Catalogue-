@@ -23,6 +23,8 @@ class MainActivity : AppCompatActivity() {
     private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val p = r.data?.getStringExtra("trailerOf")
         if (!p.isNullOrEmpty()) web.evaluateJavascript("window.__trailerOnly(" + JSONObject.quote(p) + ")", null)
+        val dub = r.data?.getIntExtra("dub", -1) ?: -1
+        if (dub >= 0) web.evaluateJavascript("window.__switchDub($dub," + (r.data?.getLongExtra("pos", 0L) ?: 0L) + ")", null)
     }
 
     @SuppressLint("SetJavaScriptEnabled")

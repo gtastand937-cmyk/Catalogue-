@@ -42,6 +42,9 @@ class PlayerActivity : AppCompatActivity() {
     private var isMovie = false
     private var detailPath = ""
     private var trailerChecked = false
+    private var dubs: List<String> = emptyList()
+    private var dubIdx = 0
+    private var startPos = 0L
     private var si = 0 // source index
     private var vi = 0 // header variant index
     private lateinit var info: TextView
@@ -100,6 +103,10 @@ class PlayerActivity : AppCompatActivity() {
         title = d.optString("title", "")
         isMovie = d.optBoolean("movie", false)
         detailPath = d.optString("path", "")
+        dubIdx = d.optInt("dub", 0)
+        startPos = d.optLong("startPos", 0L)
+        val da = d.optJSONArray("dubs")
+        if (da != null) dubs = (0 until da.length()).map { da.optString(it, "Original") }
         val sa = d.getJSONArray("sources")
         sources = (0 until sa.length()).map {
             val o = sa.getJSONObject(it)
@@ -138,6 +145,7 @@ class PlayerActivity : AppCompatActivity() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
+        if (dubs.size > 1) topBar.addView(barBtn("Dub") { dubDialog() })
         topBar.addView(barBtn("Audio") { trackDialog("Audio", C.TRACK_TYPE_AUDIO) })
         topBar.addView(barBtn("Subtitles") { trackDialog("Subtitles", C.TRACK_TYPE_TEXT) })
         topBar.addView(barBtn("Quality") { qualityDialog() })
@@ -158,7 +166,7 @@ class PlayerActivity : AppCompatActivity() {
         root.addView(info, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
         setContentView(root)
 
-        load(0)
+        load(startPos)
     }
 
     private fun trackDialog(name: String, type: Int) {
@@ -172,6 +180,21 @@ class PlayerActivity : AppCompatActivity() {
             .setShowDisableOption(type == C.TRACK_TYPE_TEXT)
             .setAllowAdaptiveSelections(false)
             .build()
+            .show()
+    }
+
+    private fun dubDialog() {
+        val labels = dubs.mapIndexed { i, l -> l + if (i == dubIdx) "   ✓" else "" }
+        AlertDialog.Builder(this)
+            .setTitle("Dub / language version")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which != dubIdx) {
+                    setResult(RESULT_OK, android.content.Intent()
+                        .putExtra("dub", which)
+                        .putExtra("pos", player?.currentPosition ?: 0L))
+                    finish()
+                }
+            }
             .show()
     }
 
