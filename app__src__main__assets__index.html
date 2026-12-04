@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="#0b0b10">
-<title>Obsidian Gold · Premium Streaming Catalogue</title>
+<title>UHD Stream</title>
 <style>
 :root{--bg:#0b0b10;--card:#16161f;--line:#262633;--tx:#f2f2f7;--mu:#9a9aae;--ac:#8b5cf6;--ac2:#a78bfa}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -600,7 +600,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{
 </head>
 <body>
 <header>
-  <div class="row"><h1>Cata<b>logue</b></h1><button class="ib" id="sb">⚙</button></div>
+  <div class="row"><h1>UHD <b>Stream</b></h1><button class="ib" id="sb">⚙</button></div>
   <div class="tabs" id="tabs"></div>
   <span class="safe-badge" title="Titles with adult or explicit indicators in their available catalogue metadata are filtered out.">ADULT CONTENT FILTER</span><input id="q" type="search" placeholder="Search titles (press Enter)…">
 </header>
@@ -1105,7 +1105,7 @@ const loadJs=u=>loaded[u]||(loaded[u]=new Promise((ok,no)=>{const s=document.cre
 const sources=r=>[...(r?.data?.streams||[]),...(r?.data?.hls||[]),...(r?.data?.dash||[])].filter(x=>x&&x.url&&!x.vipLocked);
 const good=r=>r&&!r.noContent&&r.code===0&&r.data&&r.data.hasResource!==false&&sources(r).length>0;
 const qual=x=>Math.max(0,...String(x.resolutions||"").split(",").map(Number).filter(n=>[360,480,720,1080,2160].includes(n)));
-const stype=x=>{const f=String(x.format||"").toUpperCase(),u=String(x.url||"").split("?")[0].toLowerCase();if(f==="HLS"||f==="M3U8"||u.endsWith(".m3u8"))return"m3u8";if(f==="DASH"||f==="MPD"||u.endsWith(".mpd"))return"mpd";return"mp4"};
+const stype=x=>{const f=String(x.format||"").toUpperCase(),u=String(x.url||"").split("?")[0].toLowerCase();if(f==="HLS"||f==="M3U8"||u.endsWith(".m3u8"))return"m3u8";if(f==="DASH"||f==="MPD"||u.endsWith(".mpd"))return"mpd";if(f==="SS"||u.endsWith(".ism")||u.includes(".ism/"))return"ism";return"mp4"};
 let hls=null,dash=null,SRC=[],cap=0,PB=null,CUR=0;
 
 async function requestPlay(v,withEpisode,se,ep){
