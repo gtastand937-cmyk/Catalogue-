@@ -1,11 +1,9 @@
 package com.moviebox.app
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -15,6 +13,7 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -28,7 +27,9 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import androidx.media3.ui.TrackSelectionDialogBuilder
 import org.json.JSONObject
 
 class PlayerActivity : AppCompatActivity() {
@@ -41,7 +42,18 @@ class PlayerActivity : AppCompatActivity() {
     private var si = 0 // source index
     private var vi = 0 // header variant index
     private lateinit var info: TextView
+    private lateinit var topBar: LinearLayout
+    private lateinit var aspectBtn: Button
     private val lines = ArrayList<String>()
+
+    // 0 = Fit, 1 = Zoom (fills the screen, crops edges), 2 = Stretch
+    private var aspect = 1
+    private val aspectNames = arrayOf("Fit", "Fill", "Stretch")
+    private val aspectModes = intArrayOf(
+        AspectRatioFrameLayout.RESIZE_MODE_FIT,
+        AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+        AspectRatioFrameLayout.RESIZE_MODE_FILL
+    )
 
     private fun variantHeaders(v: Int): Map<String, String> = when (v) {
         0 -> mapOf("Referer" to "$base/", "Origin" to base)
@@ -51,23 +63,29 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun say(s: String) {
         lines.add(s)
-        while (lines.size > 7) lines.removeAt(0)
+        while (lines.size > 6) lines.removeAt(0)
         info.text = "URL: " + sources[si].first.take(110) + "\n" + lines.joinToString("\n")
         info.visibility = View.VISIBLE
     }
 
-    private fun btn(text: String, onClick: () -> Unit) = Button(this).apply {
+    private fun barBtn(text: String, onClick: (Button) -> Unit) = Button(this).apply {
         this.text = text
         setTextColor(Color.WHITE)
-        setBackgroundColor(0x99000000.toInt())
+        setBackgroundColor(Color.TRANSPARENT)
         textSize = 12f
-        setOnClickListener { onClick() }
+        minWidth = 0
+        minimumWidth = 0
+        setOnClickListener { onClick(this) }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -88,37 +106,88 @@ class PlayerActivity : AppCompatActivity() {
             Triple(o.getString("url"), o.optString("lang", "und"), o.optString("label", "Subtitle"))
         }
 
-        playerView = PlayerView(this)
+        playerView = PlayerView(this).apply {
+            resizeMode = aspectModes[aspect]
+            setShowSubtitleButton(false)
+        }
         info = TextView(this).apply {
             setTextColor(Color.WHITE)
             setBackgroundColor(0xAA000000.toInt())
             textSize = 11f
             setPadding(16, 8, 16, 8)
         }
-        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        col.addView(btn("Next source") {
-            si = (si + 1) % sources.size; vi = 0; load(0)
+
+        // Top bar: shows and hides together with the playback controls
+        topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(0x66000000)
+            setPadding(48, 8, 48, 8)
+        }
+        topBar.addView(barBtn("←") { finish() })
+        topBar.addView(TextView(this).apply {
+            text = title
+            setTextColor(Color.WHITE)
+            textSize = 15f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
         })
-        col.addView(btn("Copy URL") {
-            val cm = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("stream", sources[si].first))
-            Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
-        })
-        col.addView(btn("Open in VLC/MX") {
-            val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(sources[si].first), "video/*")
-            i.putExtra("headers", arrayOf("Referer", "$base/", "Origin", base, "User-Agent", UA))
-            i.putExtra("title", title)
-            try { startActivity(Intent.createChooser(i, "Open with")) }
-            catch (e: Exception) { Toast.makeText(this, "No external player found", Toast.LENGTH_LONG).show() }
+        topBar.addView(barBtn("Audio") { trackDialog("Audio", C.TRACK_TYPE_AUDIO) })
+        topBar.addView(barBtn("Subtitles") { trackDialog("Subtitles", C.TRACK_TYPE_TEXT) })
+        topBar.addView(barBtn("Quality") { qualityDialog() })
+        aspectBtn = barBtn(aspectNames[aspect]) {
+            aspect = (aspect + 1) % aspectModes.size
+            playerView.resizeMode = aspectModes[aspect]
+            it.text = aspectNames[aspect]
+        }
+        topBar.addView(aspectBtn)
+        playerView.setControllerVisibilityListener(PlayerView.ControllerVisibilityListener { v ->
+            topBar.visibility = v
         })
 
         val root = FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
         root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
-        root.addView(col, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { setMargins(0, 24, 24, 0) })
+        root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         root.addView(info, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
         setContentView(root)
 
         load(0)
+    }
+
+    private fun trackDialog(name: String, type: Int) {
+        val p = player ?: return
+        val has = p.currentTracks.groups.any { it.type == type && it.length > 0 }
+        if (!has) {
+            Toast.makeText(this, "No $name tracks in this stream", Toast.LENGTH_SHORT).show()
+            return
+        }
+        TrackSelectionDialogBuilder(this, name, p, type)
+            .setShowDisableOption(type == C.TRACK_TYPE_TEXT)
+            .setAllowAdaptiveSelections(false)
+            .build()
+            .show()
+    }
+
+    private fun qualityDialog() {
+        val labels = sources.mapIndexed { i, s ->
+            (if (s.third > 0) "${s.third}p " else "") + s.second.uppercase() + if (i == si) "   ✓" else ""
+        }.toMutableList()
+        val videoTracks = player?.currentTracks?.groups
+            ?.filter { it.type == C.TRACK_TYPE_VIDEO }?.sumOf { it.length } ?: 0
+        if (videoTracks > 1) labels.add("Adaptive video tracks…")
+        AlertDialog.Builder(this)
+            .setTitle("Quality")
+            .setItems(labels.toTypedArray()) { _, which ->
+                if (which < sources.size) {
+                    if (which != si) {
+                        si = which
+                        load(player?.currentPosition ?: 0L)
+                    }
+                } else trackDialog("Video", C.TRACK_TYPE_VIDEO)
+            }
+            .show()
     }
 
     private fun load(pos: Long) {
@@ -136,7 +205,7 @@ class PlayerActivity : AppCompatActivity() {
         playerView.player = p
 
         val (url, type, q) = sources[si]
-        say("Trying source ${si + 1}/${sources.size} ($type ${q}p) headers variant ${vi + 1}/3")
+        say("Loading source ${si + 1}/${sources.size} ($type ${q}p)")
 
         p.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -151,17 +220,8 @@ class PlayerActivity : AppCompatActivity() {
                 playerView.post {
                     if (vi < 2) { vi++; load(at) }
                     else if (si < sources.size - 1) { si++; vi = 0; load(0) }
-                    else say("All sources and header variants failed. Use 'Open in VLC/MX' or send me this text.")
+                    else say("All sources failed.")
                 }
-            }
-            override fun onPlaybackStateChanged(state: Int) {
-                val n = when (state) {
-                    Player.STATE_BUFFERING -> "buffering"
-                    Player.STATE_READY -> "ready"
-                    Player.STATE_ENDED -> "ended"
-                    else -> "idle"
-                }
-                say("state: $n")
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 if (isPlaying) info.visibility = View.GONE
