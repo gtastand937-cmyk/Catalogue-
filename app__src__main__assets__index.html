@@ -729,75 +729,89 @@ function findDetail(v,seen=new Set()){
   return null;
 }
 
-// ---- strict adult-content screening ----
+// ---- two-tier adult & 18+ screening ----
+// Tier 1 (EXPLICIT_BLOCK): sex, nudity, hot, kiss, erotic, porn -> permanently hidden from catalogue & search.
+// Tier 2 (MATURE_RATING): normal 18+ / R / TV-MA / Horror titles -> kept visible, asks confirmation before playing.
 let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){}
-const STRICT_GENRE=/\b(romance|erotic|erotica|adult|sexploitation|mature|softcore|hentai|ecchi|nudity|porn|18\+|tv-ma|nc-17|unrated|steamy|sensual)\b/i;
+const EXPLICIT_GENRE=/\b(erotic|erotica|adult|sexploitation|softcore|hentai|ecchi|nudity|porn)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
 const askPin=()=>!PIN||prompt("Enter parental PIN")===PIN;
-const VC=(()=>{try{return JSON.parse(localStorage.getItem("vc3")||"{}")}catch(e){return{}}})();
+const VC=(()=>{try{return JSON.parse(localStorage.getItem("vc4")||"{}")}catch(e){return{}}})();
 const nrm=t=>String(t||"").toLowerCase().replace(/\s*,?\s*season\s*\d+.*$/i,"").replace(/\s*[\[(].*?[\])]\s*/g," ").replace(/[^a-z0-9]+/g," ").trim();
-const ITUNES_BAD_RATING=/^(?:nc[\s-]?17|tv[\s-]?ma|r|explicit|unrated|18\+?|adults?\s+only)$/i;
-const ADULT_QUERY=/\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|erotica|hentai|ecchi|explicit|hardcore|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated)\b/i;
-const ADULT_RATING=/^(?:16\+|17\+|18\+?|r18|nc[\s-]?17|tv[\s-]?ma|xxx|r|rx|r\+|adults?\s+only|not\s+for\s+minors)$/i;
+const MATURE_RATING=/^(?:16\+|17\+|18\+?|r18|nc[\s-]?17|tv[\s-]?ma|xxx|r|rx|r\+|explicit|unrated|adults?\s+only|not\s+for\s+minors)$/i;
+const EXPLICIT_WORDS=/\b(sex|sexy|sexual|sexuality|sexually|sexualized|nudity|nude|nudes|naked|hot|kiss|kissing|kisses|erotic|erotica|porn|pornography|hentai|ecchi|nsfw|lust|steamy|sensual|sensuality|sensuous|seduc\w*|intimate|intimacy|topless|striptease|stripper|strip\s*club|bikini|lingerie|fetish|kinky|bdsm|dominatrix|bondage|softcore|hardcore|uncensored|orgy|threesome|incest|taboo|voyeur|peeping|masturbat\w*|foreplay|orgasm\w*|lovemaking|making\s*love|breasts?|boobs|cleavage|prostitut\w*|brothel|escort|call\s*girl|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playboy|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|swingers|cuckold|yaoi|yuri)\b/i;
 const RATING_KEYS=/^(rating|agerating|contentrating|maturityrating|certification|classification|parentalrating)$/i;
 let HIDDEN=new Set();try{HIDDEN=new Set(JSON.parse(localStorage.getItem("hidden1")||"[]"))}catch(e){}
 
-async function tmdbBad(title){
-  const k=nrm(title);if(!k)return false;if(k in VC)return VC[k]==="bad";
-  let bad=false,checked=false;
+async function checkTitleStatus(title){
+  const k=nrm(title);if(!k)return "ok";if(k in VC)return VC[k];
+  let status="ok",checked=false;
   if(TMDB){
     try{const j=JSON.parse(await get("https://api.themoviedb.org/3/search/multi?include_adult=true&query="+encodeURIComponent(k)+"&api_key="+encodeURIComponent(TMDB)));
       checked=true;
-      bad=(j.results||[]).some(x=>x.media_type!=="person"&&x.adult===true&&nrm(x.title||x.name)===k);
+      if((j.results||[]).some(x=>x.media_type!=="person"&&x.adult===true&&nrm(x.title||x.name)===k))status="block";
     }catch(e){}
   }
-  if(!bad){
+  if(status!=="block"){
     try{const j=JSON.parse(await get("https://itunes.apple.com/search?term="+encodeURIComponent(k)+"&media=all&entity=movie,tvSeason&limit=8"));
       checked=true;
-      bad=(j.results||[]).some(x=>{
-        const t=nrm(x.trackName||x.collectionName);
-        if(t!==k)return false;
+      for(const x of (j.results||[])){
+        if(nrm(x.trackName||x.collectionName)!==k)continue;
         const adv=String(x.contentAdvisoryRating||"").trim();
         const gen=String(x.primaryGenreName||"");
         const desc=String(x.longDescription||x.shortDescription||"");
-        return ITUNES_BAD_RATING.test(adv)||STRICT_GENRE.test(gen)||ADULT_QUERY.test(desc);
-      });
+        if(EXPLICIT_GENRE.test(gen)||EXPLICIT_WORDS.test(desc)||EXPLICIT_WORDS.test(x.trackName||"")){status="block";break}
+        if(MATURE_RATING.test(adv))status="mature";
+      }
     }catch(e){}
   }
-  if(!bad){
+  if(status!=="block"){
     try{const j=JSON.parse(await get("https://api.tvmaze.com/singlesearch/shows?q="+encodeURIComponent(k)));
       if(j&&j.name){checked=true;
         if(nrm(j.name)===k){
           const gen=(j.genres||[]).join(",");
           const sum=String(j.summary||"");
-          if(STRICT_GENRE.test(gen)||ADULT_QUERY.test(sum))bad=true;
+          if(EXPLICIT_GENRE.test(gen)||EXPLICIT_WORDS.test(sum))status="block";
         }
       }
     }catch(e){}
   }
-  if(!checked)return false;
-  VC[k]=bad?"bad":"ok";try{localStorage.setItem("vc3",JSON.stringify(VC))}catch(e){}
-  return bad;
+  if(!checked)return "ok";
+  VC[k]=status;try{localStorage.setItem("vc4",JSON.stringify(VC))}catch(e){}
+  return status;
 }
 async function verifyCards(arr){
   if(!STRICT||!arr.length)return;let i=0;
-  const run=async()=>{while(i<arr.length){const x=arr[i++];if(await tmdbBad(x.title))document.querySelectorAll('[data-i="'+items.indexOf(x)+'"]').forEach(n=>{const sh=n.closest(".shelf");n.remove();if(sh&&!sh.querySelector(".c"))sh.remove()})}};
+  const run=async()=>{while(i<arr.length){
+    const x=arr[i++];
+    const st=await checkTitleStatus(x.title);
+    if(st==="block"){
+      document.querySelectorAll('[data-i="'+items.indexOf(x)+'"]').forEach(n=>{const sh=n.closest(".shelf");n.remove();if(sh&&!sh.querySelector(".c"))sh.remove()});
+    }else if(st==="mature"){
+      x._mature=true;
+    }
+  }};
   await Promise.all([run(),run(),run(),run()]);
 }
-function hasAdultSignal(value,depth=0,seen=new Set()){
+function hasExplicitSignal(value,depth=0,seen=new Set()){
   if(value==null||depth>7)return false;
-  if(typeof value==="string"||typeof value==="number"){
-    const s=String(value).trim();
-    return ADULT_QUERY.test(s)||ADULT_RATING.test(s);
-  }
+  if(typeof value==="string"||typeof value==="number")return EXPLICIT_WORDS.test(String(value));
   if(typeof value!=="object"||seen.has(value))return false;
   seen.add(value);
   for(const [key,val] of Object.entries(value)){
-    if(RATING_KEYS.test(key)&&val!=null&&ADULT_RATING.test(String(val).trim()))return true;
-    if(/genre|tag|label|title|name|description|content|rating|classif|category/i.test(key)&&hasAdultSignal(val,depth+1,seen))return true;
-    if(typeof val==="object"&&hasAdultSignal(val,depth+1,seen))return true;
+    if(/genre|tag|label|title|name|description|content|classif|category/i.test(key)&&hasExplicitSignal(val,depth+1,seen))return true;
+    if(typeof val==="object"&&hasExplicitSignal(val,depth+1,seen))return true;
   }
+  return false;
+}
+function needsAgeConfirm(record){
+  if(!record)return false;
+  for(const k of ["rating","ageRating","contentRating","maturityRating","certification","classification","parentalRating"]){
+    if(record[k]!=null&&MATURE_RATING.test(String(record[k]).trim()))return true;
+  }
+  const g=genreText(record);
+  if(/\b(horror|gore|slasher)\b/i.test(g))return true;
   return false;
 }
 function isAllowedTitle(record,detail){
@@ -806,13 +820,12 @@ function isAllowedTitle(record,detail){
   if(hk&&HIDDEN.has(hk))return false;
   if(!STRICT)return true;
   if(record.adult===true||record.isAdult===true||record.is_adult===true)return false;
-  if(hasAdultSignal(record))return false;
+  if(hasExplicitSignal(record))return false;
   const g=genreText(record);
-  if(detail&&!g.trim()&&!String(record.description||"").trim())return false;
-  if(STRICT_GENRE.test(g))return false;
+  if(EXPLICIT_GENRE.test(g))return false;
   return true;
 }
-const BLOCKED_SEARCH=ADULT_QUERY;
+const BLOCKED_SEARCH=EXPLICIT_WORDS;
 
 // ---- Unified multi-catalogue adapters + global title deduplication ----
 function stremioCard(m,source,baseUrl,fallbackType){
@@ -1169,11 +1182,13 @@ async function openDet(it){
       alert("This title was blocked by the strict adult-content filter.");
       return;
     }
-    if(STRICT&&await tmdbBad(m.name||it.title)){
+    const tStatus=STRICT?await checkTitleStatus(m.name||it.title):"ok";
+    if(tStatus==="block"){
       $("#det").classList.remove("open");
-      alert("Blocked: this title is flagged as adult content.");
+      alert("Blocked: contains explicit adult content.");
       return;
     }
+    if(tStatus==="mature"||needsAgeConfirm(m))it._mature=true;
     renderDet(it,m);
   }catch(e){$("#dbody").innerHTML=`<h2>${esc(it.title)}</h2><p>Couldn't load details.<br><small>${esc(e.message)}</small></p>`}
 }
@@ -1200,7 +1215,7 @@ function renderDet(it,m){
 
   const cleanTitle=(m.name||it.title).replace(/\s*\[.*?\]\s*$/,"");
   const year=String(m.releaseInfo||it.releaseInfo||"").slice(0,4);
-  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,year,seasons,se:0,ep:0,vers:[],v:0};
+  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m))};
   const meta=[year,m.country].filter(Boolean).join(" · ");
   const stars=(m.cast||[]).filter(Boolean).slice(0,6).join(", ");
   $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>
@@ -1316,6 +1331,10 @@ let LASTPLAY={};
 window.__switchDub=(i,pos)=>{D.v=i;window.__resumeAt=pos||0;play(LASTPLAY.se,LASTPLAY.ep)};
 
 async function play(se,ep){
+  if(STRICT&&D.mature&&!window.__resumeAt){
+    if(!confirm(`18+ / Mature Content Warning\n\n"${D.title}" is rated 18+ / Mature (e.g. Horror or Thriller). Do you want to continue playing?`))return;
+    if(PIN&&!askPin())return;
+  }
   LASTPLAY={se,ep};
   RK="pos:"+(D.title||"")+(se?":"+se+":"+ep:"");
   $("#sheet").classList.remove("open");V.playbackRate=1;$("#spd").textContent="1×";showUI();
