@@ -183,6 +183,21 @@ class PlayerActivity : AppCompatActivity() {
             resizeMode = aspectModes[aspect]
             setShowSubtitleButton(false)
         }
+        playerView.subtitleView?.let { sv ->
+            (sv.parent as? android.view.ViewGroup)?.removeView(sv)
+            val insertIdx = (0 until playerView.childCount).firstOrNull {
+                playerView.getChildAt(it) is AspectRatioFrameLayout
+            }?.plus(1) ?: 1
+            playerView.addView(
+                sv,
+                insertIdx.coerceAtMost(playerView.childCount),
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT
+                )
+            )
+            sv.setBottomPaddingFraction(0.09f)
+        }
         info = TextView(this).apply {
             setTextColor(Color.WHITE)
             setBackgroundColor(0xAA000000.toInt())
