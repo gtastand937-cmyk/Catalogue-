@@ -1069,8 +1069,11 @@ async function requestPlay(v,withEpisode,se,ep){
   const p=new URLSearchParams({subjectId:v.subjectId,detailPath:v.detailPath});
   if(withEpisode&&se){p.set("se",String(se));p.set("ep",String(ep||1))}
   try{
-    const raw=await get(cfg.base+"/wefeed-h5api-bff/subject/play?"+p,API_HEADERS);
+    // The play API expects the Referer of the title's own watch page (stream.ts does the same)
+    const ref=cfg.base+"/movies/"+v.detailPath+"?"+new URLSearchParams({id:v.subjectId,type:"/movie/detail",detailSe:se?String(se):"",detailEp:se?String(ep||1):"",lang:"en"});
+    const raw=await get(cfg.base+"/wefeed-h5api-bff/subject/play?"+p,{...API_HEADERS,Referer:ref});
     const result=JSON.parse(raw);
+    try{const d=result.data||{};LOG.push("  → code="+result.code+" msg="+(result.message||"")+" hasRes="+d.hasResource+" limited="+d.limited+" streams="+(d.streams||[]).length+" hls="+(d.hls||[]).length+" dash="+(d.dash||[]).length+" vip="+sources(result).length+"/"+[...(d.streams||[]),...(d.hls||[]),...(d.dash||[])].length)}catch(e){}
     if(result?.code===406||/find no content/i.test(result?.message||""))return {noContent:true};
     if(result?.data?.limited&&!good(result))throw new Error("MovieBox is limiting playback for this session. Please try again later.");
     return result;
@@ -1112,7 +1115,7 @@ async function play(se,ep){
     }
     if(!good(r)){
       $("#pst").textContent=r?.data?.limited?"MovieBox is limiting playback for this session. Try again later.":"No playable stream found.";
-      $("#srcs").innerHTML="<div style='color:#9a9aae;font-size:12px;white-space:pre-wrap'>"+esc(LOG.slice(-5).join("\\n")||"The provider returned no playable stream. Check the connection and try another title.")+"</div>";
+      $("#srcs").innerHTML="<div style='color:#9a9aae;font-size:12px;white-space:pre-wrap'>"+esc(LOG.slice(-12).join("\n")||"The provider returned no playable stream. Check the connection and try another title.")+"</div>";
       $("#sheet").classList.add("open");return;
     }
     SRC=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(b.q-a.q)||((a.t==="mpd")-(b.t==="mpd")));
