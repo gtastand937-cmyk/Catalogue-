@@ -761,31 +761,50 @@ function findDetail(v,seen=new Set()){
 // External catalogue metadata can be incomplete or inaccurate, so no third-party
 // catalogue filter can honestly guarantee that every unsuitable item is identified.
 let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){} // Adult lock: ON by default
-const STRICT_GENRE=/\b(romance|erotic|erotica|adult|sexploitation|mature|softcore|hentai|ecchi|nudity|porn|18\+|tv-ma|nc-17)\b/i;
+const STRICT_GENRE=/\b(romance|erotic|erotica|adult|sexploitation|mature|softcore|hentai|ecchi|nudity|porn|18\+|tv-ma|nc-17|unrated|steamy|sensual)\b/i;
 const KIDS_GENRE=/\b(animation|animated|family|kids|children|cartoon)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
 const askPin=()=>!PIN||prompt("Enter parental PIN")===PIN;
-const VC=(()=>{try{return JSON.parse(localStorage.getItem("vc1")||"{}")}catch(e){return{}}})();
+const VC=(()=>{try{return JSON.parse(localStorage.getItem("vc2")||"{}")}catch(e){return{}}})();
 const nrm=t=>String(t||"").toLowerCase().replace(/\s*[\[(].*?[\])]\s*/g," ").replace(/[^a-z0-9]+/g," ").trim();
-// Real adult check: TMDB flags adult titles. Needs the user's free TMDB API key (⚙). Unknown/failed lookups are not treated as adult.
+const ITUNES_BAD_RATING=/^(?:nc[\s-]?17|tv[\s-]?ma|r|explicit|unrated|18\+?|adults?\s+only)$/i;
+// Key-free public rating check (iTunes Search API) + optional TMDB check if API key is set.
 async function tmdbBad(title){
-  if(!TMDB)return false;const k=nrm(title);if(!k)return false;if(k in VC)return VC[k]==="bad";
-  let bad=false;
-  try{const r=await fetch("https://api.themoviedb.org/3/search/multi?include_adult=true&query="+encodeURIComponent(k)+"&api_key="+encodeURIComponent(TMDB));
-    if(!r.ok)return false;const j=await r.json();
-    bad=(j.results||[]).some(x=>x.media_type!=="person"&&x.adult===true&&nrm(x.title||x.name)===k);
-  }catch(e){return false}
-  VC[k]=bad?"bad":"ok";try{localStorage.setItem("vc1",JSON.stringify(VC))}catch(e){}
+  const k=nrm(title);if(!k)return false;if(k in VC)return VC[k]==="bad";
+  let bad=false,checked=false;
+  if(TMDB){
+    try{const r=await fetch("https://api.themoviedb.org/3/search/multi?include_adult=true&query="+encodeURIComponent(k)+"&api_key="+encodeURIComponent(TMDB));
+      if(r.ok){checked=true;const j=await r.json();
+        bad=(j.results||[]).some(x=>x.media_type!=="person"&&x.adult===true&&nrm(x.title||x.name)===k);
+      }
+    }catch(e){}
+  }
+  if(!bad){
+    try{const r=await fetch("https://itunes.apple.com/search?term="+encodeURIComponent(k)+"&entity=movie,tvSeason&limit=5");
+      if(r.ok){checked=true;const j=await r.json();
+        bad=(j.results||[]).some(x=>{
+          const t=nrm(x.trackName||x.collectionName);
+          if(t!==k)return false;
+          const adv=String(x.contentAdvisoryRating||"").trim();
+          const gen=String(x.primaryGenreName||"");
+          const desc=String(x.longDescription||x.shortDescription||"");
+          return ITUNES_BAD_RATING.test(adv)||STRICT_GENRE.test(gen)||ADULT_QUERY.test(desc);
+        });
+      }
+    }catch(e){}
+  }
+  if(!checked)return false;
+  VC[k]=bad?"bad":"ok";try{localStorage.setItem("vc2",JSON.stringify(VC))}catch(e){}
   return bad;
 }
 async function verifyCards(arr){
-  if(!TMDB||!STRICT||!arr.length)return;let i=0;
-  const run=async()=>{while(i<arr.length){const x=arr[i++];if(await tmdbBad(x.title))document.querySelectorAll('[data-i="'+items.indexOf(x)+'"]').forEach(n=>n.remove())}};
+  if(!STRICT||!arr.length)return;let i=0;
+  const run=async()=>{while(i<arr.length){const x=arr[i++];if(await tmdbBad(x.title))document.querySelectorAll('[data-i="'+items.indexOf(x)+'"]').forEach(n=>{const sh=n.closest(".shelf");n.remove();if(sh&&!sh.querySelector(".c"))sh.remove()})}};
   await Promise.all([run(),run(),run(),run()]);
 }
 let HIDDEN=new Set();try{HIDDEN=new Set(JSON.parse(localStorage.getItem("hidden1")||"[]"))}catch(e){}
-const ADULT_QUERY = /\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|hentai|ecchi|explicit|hardcore|sex(?:ual)?\s*(?:content|film|video)|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?))\b/i;
+const ADULT_QUERY = /\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|hentai|ecchi|explicit|hardcore|sex(?:ual)?\s*(?:content|film|video)|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated|18plus)\b/i;
 const ADULT_RATING = /^(?:16\+|17\+|18\+?|r18|nc[\s-]?17|tv[\s-]?ma|xxx|r|adults?\s+only|not\s+for\s+minors)$/i;
 const KIDS_UNSAFE = /\b(horror|slasher|gore|murder|killer|erotic|thriller|crime|zombie|serial\s*killer|revenge|violent|bloody|haunted|ghost|demon|torture)\b/i;
 const KIDS_RATING = /^(?:13\+|14\+|15\+|16\+|17\+|pg[\s-]?13|tv[\s-]?14|r|nc[\s-]?17|tv[\s-]?ma|18\+?)$/i;
@@ -830,7 +849,7 @@ function isAllowedTitle(record,detail){
     if(STRICT_GENRE.test(g)) return false;
   }
 
-  const adultGenre = /\b(adult|erotic|porn(?:ography)?|hentai|ecchi|uncensored|explicit|hardcore|xxx|18\s*\+|r18|nc[\s-]?17|tv[\s-]?ma|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?))\b/i;
+  const adultGenre = /\b(adult|erotic|porn(?:ography)?|hentai|ecchi|uncensored|explicit|hardcore|xxx|18\s*\+|r18|nc[\s-]?17|tv[\s-]?ma|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated|18plus)\b/i;
   const textFields = [
     record.title, record.name, record.description, record.genre,
     record.genres, record.tags, record.label, record.contentRating,
@@ -841,7 +860,7 @@ function isAllowedTitle(record,detail){
     return value != null && adultGenre.test(String(value));
   });
 }
-const BLOCKED_SEARCH = /\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|hentai|ecchi|explicit|hardcore|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?))\b/i;
+const BLOCKED_SEARCH = /\b(adult|18\s*\+|18plus|r18|nc[\s-]?17|tv[\s-]?ma|xxx|porn(?:ography)?|erotic|hentai|ecchi|explicit|hardcore|uncensored|sex|sexy|sexual|sensual|seduc\w*|nude|nudity|naked|nsfw|erotica|lust|fetish|kinky|bhabhi|charmsukh|palang\s*tod|ullu|kooku|primeflix|hotshots|nuefliks|bigshots|rabbit\s*movies|mature|uncut|steamy|sizzling|softcore|bed\s*scenes?|topless|striptease|stripper|strip\s*club|escort|call\s*girl|mistress|naughty|hookup|one[\s-]?night\s*stand|playboy|lingerie|bikini|sensuous|intimate\s*scenes?|adult\s*comedy|extramarital|orgy|threesome|incest|taboo|cheating\s*wife|hot\s*web\s*series|hot\s*scenes?|masturbat\w*|mansturbat\w*|menstrua\w*|periods?\s*(?:blood|cramps)|sexuality|sensuality|love\s*scenes?|lovemaking|making\s*love|foreplay|orgasm\w*|virginity|romantic\s*sex|partial\s*nudity|mild\s*nudity|nudes?|breasts?|boobs|cleavage|prostitut\w*|brothel|sex\s*worker|sexually|sexualized|intimacy|intimate|adult\s*themes?|mature\s*themes?|sexual\s*(?:themes?|references?|content|situations?)|altbalaji|alt\s*balaji|gandii?\s*baat|mastram|kamwali|suhaa?graat|devar|jeth|sasur|bhabhiji|nanad|chachi|mausi|auntie|nighty|honeymoon|lust\s*stories|rangrasiya|khwahish|hawas|jism|ashleel|kama\s*sutra|kamasutra|playgirl|penthouse|hustler|onlyfans|fliz\w*|voovi|besharams|moodx|hitprime|cineprime|showhit|feneo|chikooflix|boommovies|neonx|hotmasti|mirchiplay|kangan|digimovieplex|hotx|365\s*days|fifty\s*shades|nymphomaniac|emmanuelle|caligula|showgirls|cam\s*girl|camgirl|sugar\s*daddy|sugar\s*baby|milf|cougar|step\s*mom|step\s*sis(?:ter)?|step\s*bro(?:ther)?|voyeur|peeping|bdsm|dominatrix|bondage|swingers|cuckold|infidelity|concubine|courtesan|harem|yaoi|yuri|unrated|18plus)\b/i;
 
 // ---- catalogue ----
 function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${c.title}</button>`).join("")}
