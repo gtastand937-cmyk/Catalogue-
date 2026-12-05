@@ -1635,9 +1635,15 @@ async function resolveWebProvider(title,year){
 async function resolveMobileBffProvider(title,year){
   try{
     const searchUrl="https://worker.zendax.me/api/moviebox?url="+encodeURIComponent("/wefeed-mobile-bff/subject-api/search/v2")+"&method=POST";
-    const raw=await postFast(searchUrl,{page:1,perPage:20,keyword:title,tabId:""},6000);
-    const j=JSON.parse(raw);
-    const list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
+    const tabWant=(D?.type==="series")?"TV":"Movie";
+    let raw=await postFast(searchUrl,{page:1,perPage:20,keyword:title,tabId:tabWant},12000);
+    let j=JSON.parse(raw);
+    let list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
+    if(!list.length&&tabWant!=="Movie"){
+      raw=await postFast(searchUrl,{page:1,perPage:20,keyword:title,tabId:"Movie"},12000);
+      j=JSON.parse(raw);
+      list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
+    }
     const cands=list.filter(s=>s?.subjectId&&s?.title&&isStrictTitleMatch(s.title,String(s.releaseDate||"").slice(0,4),title,year));
     if(!cands.length)return [];
     const target=nrm(title);
@@ -1647,11 +1653,11 @@ async function resolveMobileBffProvider(title,year){
     });
     const best=cands[0];
     const metaUrl="https://worker.zendax.me/api/moviebox?url="+encodeURIComponent("/wefeed-mobile-bff/subject-api/get?subjectId="+best.subjectId);
-    const mData=JSON.parse(await getFast(metaUrl,6000))?.data||{};
+    const mData=JSON.parse(await getFast(metaUrl,12000))?.data||{};
     const dubs=Array.isArray(mData.dubs)&&mData.dubs.length?mData.dubs:[{subjectId:best.subjectId,lanName:"Original"}];
     return dubs.filter(d=>d?.subjectId).map(d=>({
       provider:"mobile",
-      lang:(d.lanName||"Original")+" (Alt)",
+      lang:(d.lanName||"Original")+" (MovieBox)",
       subjectId:String(d.subjectId),
       detailPath:String(best.detailPath||best.subjectId)
     }));
@@ -1677,10 +1683,16 @@ async function requestPlay(v,withEpisode,se,ep){
   if(v.provider==="mobile"){
     try{
       const seVal=se||1,epVal=ep||1;
-      const inner=`/wefeed-mobile-bff/subject-api/resource?subjectId=${encodeURIComponent(v.subjectId)}&page=1&perPage=30&all=0&startPosition=${epVal}&endPosition=${epVal}&pagerMode=0&resolution=1080&se=${seVal}&epFrom=${epVal}`;
-      const raw=await getFast("https://worker.zendax.me/api/moviebox?url="+encodeURIComponent(inner),6000);
-      const j=JSON.parse(raw);
-      const list=j?.data?.list||[];
+      const inner=`/wefeed-mobile-bff/subject-api/resource?subjectId=${encodeURIComponent(v.subjectId)}&page=1&perPage=20&all=0&startPosition=${epVal}&endPosition=${epVal}&pagerMode=0&resolution=1080&se=${seVal}&epFrom=${epVal}`;
+      let raw=await getFast("https://worker.zendax.me/api/moviebox?url="+encodeURIComponent(inner),12000);
+      let j=JSON.parse(raw);
+      let list=j?.data?.list||[];
+      if(!list.length){
+        const inner2=`/wefeed-mobile-bff/subject-api/resource?subjectId=${encodeURIComponent(v.subjectId)}&page=1&perPage=30&all=1&startPosition=${epVal}&endPosition=${epVal}&pagerMode=0&resolution=0&se=${seVal}&epFrom=${epVal}`;
+        raw=await getFast("https://worker.zendax.me/api/moviebox?url="+encodeURIComponent(inner2),12000);
+        j=JSON.parse(raw);
+        list=j?.data?.list||[];
+      }
       const streams=list.filter(x=>x?.resourceLink).map(x=>({
         url:x.resourceLink,
         format:x.format||"MP4",
