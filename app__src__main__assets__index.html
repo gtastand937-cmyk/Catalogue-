@@ -1553,11 +1553,15 @@ function renderDet(it,m){
           return;
         }
         D.vers=vers;
+        const firstPerProv=[],restIdx=[];
+        const seenProv=new Set();
+        vers.forEach((x,idx)=>{if(!seenProv.has(x.provider)){seenProv.add(x.provider);firstPerProv.push(idx)}else restIdx.push(idx)});
+        const checkOrder=[...firstPerProv,...restIdx];
         let okIdx=-1;
-        for(let i=0;i<vers.length&&i<8;i++){
-          const r=await requestPlay(vers[i],true,D.se||0,D.ep||0);
+        for(const idx of checkOrder){
+          const r=await requestPlay(vers[idx],true,D.se||0,D.ep||0);
           if(D.id!==curDetId)return;
-          if(good(r)){okIdx=i;break}
+          if(good(r)){okIdx=idx;break}
         }
         if(okIdx<0){
           D.unavailable=true;
@@ -1698,7 +1702,13 @@ async function resolveCastleProvider(title,year){
     const seasonMap={};
     for(const s of seasons){if(s?.movieId)seasonMap[String(s.number??1)]=String(s.movieId)}
     const ownerId=String(det.id??movieId);
-    const firstEp=episodes[0];
+    let firstEp=episodes[0];
+    if(!firstEp&&seasons.length&&seasons[0]?.movieId){
+      try{
+        const sDet=castlePickDet(await castleDetails(seasons[0].movieId));
+        if(Array.isArray(sDet.episodes)&&sDet.episodes.length)firstEp=sDet.episodes[0];
+      }catch(_){}
+    }
     const tracks=Array.isArray(firstEp?.tracks)?firstEp.tracks:[];
     const perLang=tracks.some(t=>t&&t.existIndividualVideo===true);
     if(perLang){
@@ -1709,7 +1719,8 @@ async function resolveCastleProvider(title,year){
       }
       if(out.length)return out;
     }
-    return [{provider:"castle",lang:"Original (Castle)",subjectId:ownerId,detailPath:ownerId,langId:null,seasonMap}];
+    const audioNames=tracks.map(t=>t&&(t.languageName||t.abbreviate)).filter(Boolean).join(", ");
+    return [{provider:"castle",lang:(audioNames||"Original")+" (Castle)",subjectId:ownerId,detailPath:ownerId,langId:null,seasonMap}];
   }catch(e){LAST_CASTLE_ERR="Castle: "+(e?.message||"failed");return []}
 }
 
@@ -1962,10 +1973,15 @@ async function play(se,ep){
       r=await requestPlay(v,false,se,ep);
     }
     if(!good(r)){
-      const other=D.vers.find(x=>x.provider!==v.provider);
-      if(other){
-        r=await requestPlay(other,true,se,ep);
-        if(good(r))PB=other;
+      const seenP=new Set([v]);
+      const others=D.vers.filter(x=>x!==v);
+      // Try first entry of each other provider first, then remaining entries
+      others.sort((a,b)=>(a.provider===v.provider)-(b.provider===v.provider));
+      for(const cand of others){
+        if(seenP.has(cand))continue;
+        seenP.add(cand);
+        const r2=await requestPlay(cand,true,se,ep);
+        if(good(r2)){r=r2;PB=cand;D.v=D.vers.indexOf(cand);break}
       }
     }
     if(!good(r)){

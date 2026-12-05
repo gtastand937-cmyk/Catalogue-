@@ -470,7 +470,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun switchDubInPlace(which: Int) {
         if (switchingDub) return
         val ver = dubVers.getOrNull(which)
-        if (ver == null || ver.subjectId.isEmpty()) {
+        if (ver == null || ver.subjectId.isEmpty() || ver.provider == "castle") {
             // Fallback to legacy return if dubVers weren't provided
             setResult(RESULT_OK, Intent()
                 .putExtra("dub", which)
