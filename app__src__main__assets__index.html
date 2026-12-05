@@ -873,7 +873,7 @@ function natGet(url,h){return new Promise(ok=>{const id=++NID;NP[id]=(st,b)=>ok(
 async function get(url,extraHeaders={}){
   if(NAT){
     const r=await natGet(url,extraHeaders);
-    if(r.status<200||r.status>=300){LOG.push("ERR HTTP "+r.status+" | "+url.replace(/^https?:\/\//,"").slice(0,70));throw new Error("HTTP "+r.status)}
+    if(r.status<200||r.status>=300){LOG.push("ERR HTTP "+r.status+" | "+url.replace(/^https?:\/\//,"").slice(0,70));throw new Error("HTTP "+r.status+(r.text?": "+String(r.text).replace(/\s+/g," ").slice(0,90):""))}
     if(!r.text.trim())throw new Error("Empty response");
     LOG.push("OK  "+url.replace(/^https?:\/\//,"").slice(0,70));return r.text;
   }
@@ -902,7 +902,7 @@ async function postFast(url,bodyObj,ms=6000,extraHeaders={}){
         const id=++NID;
         NP[id]=(st,b)=>{
           const t=new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0)));
-          if(st<200||st>=300)rej(new Error("HTTP "+st));else ok(t);
+          if(st<200||st>=300)rej(new Error("HTTP "+st+(t?": "+t.replace(/\s+/g," ").slice(0,90):"")));else ok(t);
         };
         Android.httpPost(id,url,JSON.stringify(extraHeaders||{}),bodyStr);
       }),
@@ -1645,6 +1645,7 @@ async function resolveWebProviderRaw(title,year){
   }catch(e){LAST_WEB_ERR="web provider: "+(e?.message||"failed");return []}
 }
 
+const WH={Cookie:"",Referer:"","User-Agent":"okhttp/4.12.0",Accept:"*/*"};
 async function workerFetch(url,postBody){
   try{
     const ac=new AbortController(),t=setTimeout(()=>ac.abort(),10000);
@@ -1655,10 +1656,11 @@ async function workerFetch(url,postBody){
     clearTimeout(t);
     if(r.ok)return await r.text();
   }catch(_){}
-  return postBody?await postFast(url,postBody,12000):await getFast(url,12000);
+  return postBody?await postFast(url,postBody,12000,WH):await getFast(url,12000,WH);
 }
 
 let LAST_MOB_ERR="",LAST_WEB_ERR="";
+const mobErr=m=>{if(!LAST_MOB_ERR.includes(m))LAST_MOB_ERR=(LAST_MOB_ERR?LAST_MOB_ERR+" | ":"")+m;if(LAST_MOB_ERR.length>300)LAST_MOB_ERR=LAST_MOB_ERR.slice(0,300)+"…"};
 const provWhy=()=>{const w=[LAST_MOB_ERR,LAST_WEB_ERR].filter(Boolean).join(" | ");return w?" ("+w+")":""};
 async function resolveMobileBffProvider(title,year){
   LAST_MOB_ERR="";LAST_WEB_ERR="";
@@ -1744,9 +1746,9 @@ async function requestPlay(v,withEpisode,se,ep){
         resolutions:String(x.resolution||720),
         size:Number(x.size||0)
       }));
-      if(!streams.length)LAST_MOB_ERR="mobile resource: 0 links (code="+(j?.code??"?")+(j?.message?", "+j.message:"")+")";
+      if(!streams.length)mobErr("resource: 0 links (code="+(j?.code??"?")+(j?.message?", "+j.message:"")+")");
       return streams.length?{code:0,data:{hasResource:true,streams}}:null;
-    }catch(e){LAST_MOB_ERR="mobile resource failed: "+(e?.message||e);return null}
+    }catch(e){mobErr("resource failed: "+(e?.message||e));return null}
   }
   if(!v?.detailPath)return null;
   const p=new URLSearchParams({subjectId:v.subjectId,detailPath:v.detailPath});
