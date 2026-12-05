@@ -84,5 +84,57 @@ class MainActivity : AppCompatActivity() {
                 playerLauncher.launch(Intent(this@MainActivity, PlayerActivity::class.java).putExtra("data", json))
             }
         }
+
+        @JavascriptInterface
+        fun playTrailer(ytId: String, title: String) {
+            runOnUiThread {
+                val safeId = ytId.replace(Regex("[^A-Za-z0-9_-]"), "")
+                if (safeId.isEmpty()) return@runOnUiThread
+                val dlg = android.app.Dialog(this@MainActivity, android.R.style.Theme_Black_NoTitleBar_Fullscreen)
+                val root = android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.VERTICAL
+                    setBackgroundColor(android.graphics.Color.BLACK)
+                }
+                val bar = android.widget.LinearLayout(this@MainActivity).apply {
+                    orientation = android.widget.LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                    setBackgroundColor(0xFF100E0A.toInt())
+                    setPadding(24, 16, 24, 16)
+                }
+                val backBtn = android.widget.Button(this@MainActivity).apply {
+                    text = "←"
+                    setTextColor(0xFFF0D69A.toInt())
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                    textSize = 18f
+                    setOnClickListener { dlg.dismiss() }
+                }
+                val titleTv = android.widget.TextView(this@MainActivity).apply {
+                    text = title
+                    setTextColor(0xFFF7F0DF.toInt())
+                    textSize = 15f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                bar.addView(backBtn)
+                bar.addView(titleTv)
+                val wv = WebView(this@MainActivity).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    settings.mediaPlaybackRequiresUserGesture = false
+                    webChromeClient = WebChromeClient()
+                    webViewClient = WebViewClient()
+                    val html = "<!DOCTYPE html><html><body style=\"margin:0;background:#000;overflow:hidden\">" +
+                        "<iframe style=\"position:fixed;inset:0;width:100%;height:100%;border:0\" " +
+                        "src=\"https://www.youtube.com/embed/$safeId?autoplay=1&playsinline=1&rel=0\" " +
+                        "allow=\"autoplay; encrypted-media; fullscreen\" allowfullscreen></iframe></body></html>"
+                    loadDataWithBaseURL("https://www.youtube.com/", html, "text/html", "UTF-8", null)
+                }
+                root.addView(bar, android.widget.LinearLayout.LayoutParams(-1, -2))
+                root.addView(wv, android.widget.LinearLayout.LayoutParams(-1, 0, 1f))
+                dlg.setContentView(root)
+                dlg.setOnDismissListener { wv.destroy() }
+                dlg.show()
+            }
+        }
     }
 }

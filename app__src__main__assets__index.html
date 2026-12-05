@@ -951,16 +951,7 @@ async function initCatalog(){
   cur=CATALOG[0];
   tabs();
   load();
-  getFast(NUVIO_MANIFEST,5000).then(raw=>{
-    MANIFEST=JSON.parse(raw);
-    const all=Array.isArray(MANIFEST.catalogs)?MANIFEST.catalogs:[];
-    const extra=all.filter(c=>!requiresExtra(c)).map(c=>({
-      title:c.name?`${c.name}${c.type==="series"&&!/series|show|tv/i.test(c.name)?" (Series)":c.type==="movie"&&!/movie|film/i.test(c.name)?" (Movies)":""}`:c.id,
-      kind:"nuvio",
-      cat:{id:c.id,type:c.type,rawName:c.name||c.id}
-    }));
-    if(extra.length){CATALOG=CATALOG.concat(extra);tabs()}
-  }).catch(()=>{});
+  getFast(NUVIO_MANIFEST,5000).then(raw=>{MANIFEST=JSON.parse(raw)}).catch(()=>{});
 }
 function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${esc(c.title)}</button>`).join("")}
 $("#tabs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;cur=CATALOG[i];mode="cat";$("#q").value="";tabs();reset()};
@@ -1009,37 +1000,26 @@ async function load(){
 
     let jobs=[];
     if(cur.kind==="discover"){
-      const nCats=CATALOG.filter(c=>c.kind==="nuvio").slice(0,2).map(c=>c.cat);
       jobs=[
-        fetchCinemeta("movie","top",skipVal).then(list=>({label:"Popular Movies",list})),
-        fetchCinemeta("series","top",skipVal).then(list=>({label:"Popular Series",list})),
-        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"Top Charts (India)",list})),fetchTVMaze(0).then(list=>({label:"TV Highlights",list}))]:[]),
-        ...nCats.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list})))
+        fetchCinemeta("movie","top",skipVal).then(list=>({label:"Trending Movies",list:list.slice(0,20)})),
+        fetchCinemeta("series","top",skipVal).then(list=>({label:"Trending Series",list:list.slice(0,20)}))
       ];
-      if(page>=4)end=true;
+      if(page>=3)end=true;
     }else if(cur.kind==="movies"){
-      const nMovies=CATALOG.filter(c=>c.kind==="nuvio"&&c.cat.type==="movie").slice(0,2).map(c=>c.cat);
       jobs=[
-        fetchCinemeta("movie","top",skipVal).then(list=>({label:"Top Movies",list})),
-        fetchCinemeta("movie","imdbRating",skipVal).then(list=>({label:"Top Rated Movies",list})),
-        ...(page===1?[fetchITunesMovies("in").then(list=>({label:"India Top Movies",list})),fetchITunesMovies("us").then(list=>({label:"Global Top Movies",list}))]:[]),
-        ...nMovies.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list})))
+        fetchCinemeta("movie","top",skipVal).then(list=>({label:"Popular Movies",list:list.slice(0,20)})),
+        fetchCinemeta("movie","imdbRating",skipVal).then(list=>({label:"Top Rated Movies",list:list.slice(0,20)}))
       ];
-      if(page>=4)end=true;
+      if(page>=3)end=true;
     }else if(cur.kind==="series"){
-      const nSeries=CATALOG.filter(c=>c.kind==="nuvio"&&c.cat.type==="series").slice(0,2).map(c=>c.cat);
       jobs=[
-        fetchCinemeta("series","top",skipVal).then(list=>({label:"Top Series",list})),
-        fetchCinemeta("series","imdbRating",skipVal).then(list=>({label:"Top Rated Series",list})),
-        fetchTVMaze(page-1).then(list=>({label:"TVMaze Shows",list})),
-        ...nSeries.map(c=>fetchStremioCatalog(NUVIO_BASE,"nuvio",c.type,c.id,skipVal).then(list=>({label:c.rawName,list})))
+        fetchCinemeta("series","top",skipVal).then(list=>({label:"Popular Series",list:list.slice(0,20)})),
+        fetchCinemeta("series","imdbRating",skipVal).then(list=>({label:"Top Rated Series",list:list.slice(0,20)}))
       ];
-      if(page>=4)end=true;
+      if(page>=3)end=true;
     }else if(cur.kind==="anime"){
-      jobs=[fetchJikanTop(page).then(list=>({label:"Top Anime",list}))];
-      if(page>=4)end=true;
-    }else if(cur.kind==="nuvio"){
-      jobs=[fetchStremioCatalog(NUVIO_BASE,"nuvio",cur.cat.type,cur.cat.id,skipVal).then(list=>({label:cur.cat.rawName,list}))];
+      jobs=[fetchJikanTop(page).then(list=>({label:"Top Anime",list:list.slice(0,20)}))];
+      if(page>=3)end=true;
     }
 
     let cleared=false,addedAny=false;
@@ -1084,12 +1064,11 @@ function draw(arr,label){
     $("#spot-open").onclick=()=>openDet(featured);
   }
   const shelves=$("#shelves");
-  const groups=[];
-  for(let i=0;i<arr.length;i+=16)groups.push(arr.slice(i,i+16));
+  const groups=[arr.slice(0,20)];
   groups.forEach((group,idx)=>{
     const shelf=document.createElement("section");
     shelf.className="shelf";
-    const heading=idx===0?(label||cur.title):(label||cur.title)+" · more";
+    const heading=label||cur.title;
     shelf.innerHTML=`<div class="shelf-head"><h2>${esc(heading)}</h2><span>${group.length} titles</span></div><div class="shelf-track"></div>`;
     const track=shelf.querySelector(".shelf-track");
     group.forEach(x=>{
@@ -1203,48 +1182,61 @@ function isUnreleased(m,year){
   if(y>new Date().getFullYear())return String(y);
   return "";
 }
-function openTrailer(tr){
+async function resolveYouTubeStream(ytId){
+  const apis=[
+    "https://pipedapi.kavin.rocks/streams/"+encodeURIComponent(ytId),
+    "https://pipedapi.adminforge.de/streams/"+encodeURIComponent(ytId),
+    "https://pipedapi.nosebs.ru/streams/"+encodeURIComponent(ytId)
+  ];
+  for(const api of apis){
+    try{
+      const j=JSON.parse(await getFast(api,4000));
+      const out=[];
+      if(j.hls)out.push({url:j.hls,type:"m3u8",q:1080});
+      const muxed=(j.videoStreams||[]).filter(v=>v&&v.url&&v.videoOnly===false);
+      muxed.sort((a,b)=>(parseInt(b.quality)||0)-(parseInt(a.quality)||0));
+      for(const v of muxed){
+        out.push({url:v.url,type:"mp4",q:parseInt(v.quality)||720});
+      }
+      if(out.length)return out;
+    }catch(e){}
+  }
+  return null;
+}
+
+async function openTrailer(tr){
   if(!tr)return;
-  if(tr.type==="url"&&window.Android&&Android.playNative){
-    const t=stype({url:tr.val});
-    Android.playNative(JSON.stringify({
-      title:D.title+" · Trailer",
-      baseTitle:D.title,
-      path:"",
-      movie:true,
-      se:0,
-      ep:0,
-      epList:[],
-      dubs:["Trailer"],
-      dubVers:[],
-      dub:0,
-      startPos:0,
-      base:cfg.base,
-      sources:[{url:tr.val,type:t,q:720}],
-      subs:[]
-    }));
-    return;
-  }
-  if(!$("#pl").classList.contains("open")){
-    $("#pl").classList.add("open");
-    history.pushState({p:1},"");
-  }
-  $("#sheet").classList.remove("open");
-  if(tr.type==="yt"){
-    $("#vid").pause();
-    $("#vid").hidden=true;
-    $("#ui").style.display="none";
-    $("#spin").hidden=true;
-    $("#ytbar").hidden=false;
-    $("#ytt").textContent=D.title+" · Trailer";
-    $("#yt").hidden=false;
-    $("#yt").src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(tr.val)+"?autoplay=1&playsinline=1&rel=0";
-  }else{
+  if(tr.type==="url"){
+    if(window.Android&&Android.playNative){
+      Android.playNative(JSON.stringify({
+        title:D.title+" · Trailer",baseTitle:D.title,path:"",movie:true,
+        se:0,ep:0,epList:[],dubs:["Trailer"],dubVers:[],dub:0,startPos:0,
+        base:cfg.base,sources:[{url:tr.val,type:stype({url:tr.val}),q:720}],subs:[]
+      }));
+      return;
+    }
+    if(!$("#pl").classList.contains("open")){$("#pl").classList.add("open");history.pushState({p:1},"")}
     $("#yt").src="";$("#yt").hidden=true;$("#ytbar").hidden=true;
     $("#vid").hidden=false;$("#ui").style.display="";
     SRC=[{url:tr.val,t:stype({url:tr.val}),q:720}];
     setSrc(0);
+    return;
   }
+
+  if(window.Android&&Android.playTrailer){
+    Android.playTrailer(tr.val,D.title+" · Trailer");
+    return;
+  }
+  const streams=await resolveYouTubeStream(tr.val);
+  if(streams&&streams.length){
+    if(!$("#pl").classList.contains("open")){$("#pl").classList.add("open");history.pushState({p:1},"")}
+    $("#yt").src="";$("#yt").hidden=true;$("#ytbar").hidden=true;
+    $("#vid").hidden=false;$("#ui").style.display="";
+    SRC=streams.map(s=>({url:s.url,t:s.type,q:s.q}));
+    setSrc(0);
+    return;
+  }
+  location.href="https://www.youtube.com/watch?v="+encodeURIComponent(tr.val);
 }
 
 function renderDet(it,m){
@@ -1304,6 +1296,18 @@ function renderDet(it,m){
     show(0);
     $("#sns").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;document.querySelectorAll("#sns .sn").forEach(b=>b.classList.toggle("on",b===e.target));show(i)};
     $("#eps").onclick=e=>{const b=e.target.closest(".ep");if(b)selectEp(+b.dataset.s,+b.dataset.e)};
+  }
+
+  // If trailer metadata was missing, check Cinemeta by IMDb ID in background
+  if(!D.trailer&&/^tt\d+$/i.test(String(m.imdb_id||D.id||""))){
+    const cid=m.imdb_id||D.id,curDetId=D.id;
+    getFast(`${CINEMETA_BASE}/meta/${encodeURIComponent(D.type)}/${encodeURIComponent(cid)}.json`,4000)
+      .then(raw=>{
+        if(D.id!==curDetId)return;
+        const cm=JSON.parse(raw).meta;
+        const tr=cm&&extractTrailer(cm);
+        if(tr){D.trailer=tr;$("#tb").hidden=false}
+      }).catch(()=>{});
   }
 
   // Pre-check provider availability before opening the player
