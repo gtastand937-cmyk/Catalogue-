@@ -1781,7 +1781,7 @@ function renderDownloads(){
     try{list=JSON.parse(Android.getDownloadsJson())}catch(e){list=[]}
   }
   if(!list.length){
-    el.innerHTML='<div class="msg">No downloads yet.<br><small>Open any movie or episode and tap ⬇ to download it into its own folder in Download/uhdstream.</small></div>';
+    el.innerHTML='<div class="msg">No downloads yet.<br><small>Open any movie or episode and tap ⬇ to download it into its own folder in Download/UHD Stream.</small></div>';
     return;
   }
   el.innerHTML=list.map(d=>{

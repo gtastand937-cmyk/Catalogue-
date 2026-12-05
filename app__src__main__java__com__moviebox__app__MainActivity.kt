@@ -203,7 +203,7 @@ class MainActivity : AppCompatActivity() {
             val safeFolder = folderName.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "Movie" }.take(50)
             val safeName = title.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "video" }.take(60)
             val safeExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "mp4" }
-            val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "uhdstream/$safeFolder")
+            val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "UHD Stream/$safeFolder")
             val dir = try {
                 pubDir.mkdirs()
                 val probe = java.io.File(pubDir, ".probe")
@@ -211,7 +211,7 @@ class MainActivity : AppCompatActivity() {
                 probe.delete()
                 pubDir
             } catch (_: Exception) {
-                java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "uhdstream/$safeFolder").apply { mkdirs() }
+                java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "UHD Stream/$safeFolder").apply { mkdirs() }
             }
             val outFile = java.io.File(dir, "$safeName.$safeExt")
 
@@ -236,6 +236,7 @@ class MainActivity : AppCompatActivity() {
             )
             dlTasks[id] = task
             dlSaveAll()
+            updateDlNotification(task)
             dlRunTask(task)
         }
 
@@ -259,6 +260,7 @@ class MainActivity : AppCompatActivity() {
                 if (it.status != "completed") {
                     it.status = "downloading"
                     dlSaveAll()
+                    updateDlNotification(it)
                     dlRunTask(it)
                 }
             }
@@ -383,7 +385,7 @@ class MainActivity : AppCompatActivity() {
                 val cv = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Downloads.DISPLAY_NAME, srcFile.name)
                     put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
-                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/uhdstream/$folder")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/UHD Stream/$folder")
                     put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                 }
                 val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: return null
@@ -396,7 +398,7 @@ class MainActivity : AppCompatActivity() {
                 srcFile.delete()
                 return uri.toString()
             } else {
-                val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "uhdstream/$folder")
+                val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "UHD Stream/$folder")
                 pubDir.mkdirs()
                 val dest = java.io.File(pubDir, srcFile.name)
                 srcFile.copyTo(dest, overwrite = true)
@@ -446,7 +448,7 @@ class MainActivity : AppCompatActivity() {
             val spStr = fmtNotifSpeed(task.speedBps)
 
             val infoText = when (task.status) {
-                "completed" -> "Completed • Download/uhdstream/${task.folder}"
+                "completed" -> "Completed • Download/UHD Stream/${task.folder}"
                 "paused" -> "Paused ($pct%) • $doneStr / $totalStr"
                 "error" -> "Download failed"
                 else -> buildString {
