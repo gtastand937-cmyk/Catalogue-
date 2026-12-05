@@ -623,8 +623,10 @@ button:focus-visible,a:focus-visible,input:focus-visible{
 <button class="back" id="back">←</button>
 
 <section id="pl">
+<div class="pbar" id="ytbar" hidden><button id="ytc" aria-label="Close">←</button><b id="ytt"></b></div>
 <div id="stage">
   <video id="vid" playsinline autoplay></video>
+  <iframe id="yt" hidden allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen style="position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;z-index:2"></iframe>
   <div id="spin" hidden></div><div id="fx"></div>
   <div id="ui">
     <div class="top"><button class="ib" id="pc" aria-label="Close">←</button><div class="ti"><b id="pt"></b><small id="pst"></small></div><button class="ib" id="cfg" aria-label="Settings">⚙</button></div>
@@ -1203,11 +1205,45 @@ function isUnreleased(m,year){
 }
 function openTrailer(tr){
   if(!tr)return;
+  if(tr.type==="url"&&window.Android&&Android.playNative){
+    const t=stype({url:tr.val});
+    Android.playNative(JSON.stringify({
+      title:D.title+" · Trailer",
+      baseTitle:D.title,
+      path:"",
+      movie:true,
+      se:0,
+      ep:0,
+      epList:[],
+      dubs:["Trailer"],
+      dubVers:[],
+      dub:0,
+      startPos:0,
+      base:cfg.base,
+      sources:[{url:tr.val,type:t,q:720}],
+      subs:[]
+    }));
+    return;
+  }
+  if(!$("#pl").classList.contains("open")){
+    $("#pl").classList.add("open");
+    history.pushState({p:1},"");
+  }
+  $("#sheet").classList.remove("open");
   if(tr.type==="yt"){
-    const u="https://www.youtube.com/watch?v="+encodeURIComponent(tr.val);
-    window.open(u,"_blank");
+    $("#vid").pause();
+    $("#vid").hidden=true;
+    $("#ui").style.display="none";
+    $("#spin").hidden=true;
+    $("#ytbar").hidden=false;
+    $("#ytt").textContent=D.title+" · Trailer";
+    $("#yt").hidden=false;
+    $("#yt").src="https://www.youtube-nocookie.com/embed/"+encodeURIComponent(tr.val)+"?autoplay=1&playsinline=1&rel=0";
   }else{
-    window.open(tr.val,"_blank");
+    $("#yt").src="";$("#yt").hidden=true;$("#ytbar").hidden=true;
+    $("#vid").hidden=false;$("#ui").style.display="";
+    SRC=[{url:tr.val,t:stype({url:tr.val}),q:720}];
+    setSrc(0);
   }
 }
 
@@ -1547,10 +1583,13 @@ $("#vid").onerror=()=>{const e=$("#vid").error;const why="Video error"+(e?" (cod
 function stopPl(){
   try{if(document.fullscreenElement)document.exitFullscreen()}catch(e){}
   $("#sheet").classList.remove("open");clearTimeout(hideT);
+  $("#yt").src="";$("#yt").hidden=true;$("#ytbar").hidden=true;
+  $("#vid").hidden=false;$("#ui").style.display="";
   const vd=$("#vid");savePos();vd.pause();if(hls){hls.destroy();hls=null}if(dash){dash.reset();dash=null}
   vd.removeAttribute("src");vd.load();cap++;$("#pl").classList.remove("open");
 }
 $("#pc").onclick=()=>history.back();
+$("#ytc").onclick=()=>history.back();
 $("#back").onclick=()=>history.back();
 onpopstate=()=>{if($("#pl").classList.contains("open"))stopPl();else $("#det").classList.remove("open")};
 
