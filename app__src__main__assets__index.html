@@ -1781,7 +1781,7 @@ function renderDownloads(){
     try{list=JSON.parse(Android.getDownloadsJson())}catch(e){list=[]}
   }
   if(!list.length){
-    el.innerHTML='<div class="msg">No downloads yet.<br><small>Open any movie or episode and tap ⬇ to download it into its own folder in Downloads/UHDStream.</small></div>';
+    el.innerHTML='<div class="msg">No downloads yet.<br><small>Open any movie or episode and tap ⬇ to download it into its own folder in Download/uhdstream.</small></div>';
     return;
   }
   el.innerHTML=list.map(d=>{
@@ -1812,7 +1812,7 @@ $("#dlList").onclick=e=>{
     if(confirm("Delete this download and its file from your device?")){Android.deleteDownload(b.dataset.del);renderDownloads()}
   }else if(b.dataset.play){
     const fp=b.dataset.path,t=b.dataset.title,q=+(b.dataset.q||720);
-    const localUri=fp.startsWith("file://")?fp:("file://"+fp);
+    const localUri=(fp.startsWith("file://")||fp.startsWith("content://"))?fp:("file://"+fp);
     if(window.Android&&Android.playNative){
       Android.playNative(JSON.stringify({title:t,baseTitle:t,path:"",movie:true,se:0,ep:0,epList:[],dubs:["Downloaded"],dubVers:[],dub:0,startPos:0,base:cfg.base,sources:[{url:localUri,type:"mp4",q}],subs:[]}));
     }

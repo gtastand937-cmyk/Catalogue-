@@ -30,6 +30,11 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 101)
+        }
         web = WebView(this)
         setContentView(web)
         web.settings.apply {
@@ -198,8 +203,16 @@ class MainActivity : AppCompatActivity() {
             val safeFolder = folderName.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "Movie" }.take(50)
             val safeName = title.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "video" }.take(60)
             val safeExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "mp4" }
-            val dir = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "UHDStream/$safeFolder")
-            dir.mkdirs()
+            val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "uhdstream/$safeFolder")
+            val dir = try {
+                pubDir.mkdirs()
+                val probe = java.io.File(pubDir, ".probe")
+                probe.createNewFile()
+                probe.delete()
+                pubDir
+            } catch (_: Exception) {
+                java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "uhdstream/$safeFolder").apply { mkdirs() }
+            }
             val outFile = java.io.File(dir, "$safeName.$safeExt")
 
             val task = DlTask(
@@ -234,6 +247,7 @@ class MainActivity : AppCompatActivity() {
                 it.status = "paused"
                 it.speedBps = 0L
                 dlSaveAll()
+                updateDlNotification(it)
             }
         }
 
@@ -257,15 +271,20 @@ class MainActivity : AppCompatActivity() {
             val task = dlTasks.remove(id)
             dlSaveAll()
             if (task != null) {
+                cancelDlNotification(task.id)
                 thread {
                     try {
-                        val f = java.io.File(task.filePath)
-                        val parent = f.parentFile
-                        if (f.exists()) f.delete()
-                        parent?.listFiles()?.forEach { child ->
-                            if (child.name.startsWith(f.nameWithoutExtension)) child.delete()
+                        if (task.filePath.startsWith("content://")) {
+                            contentResolver.delete(android.net.Uri.parse(task.filePath), null, null)
+                        } else {
+                            val f = java.io.File(task.filePath)
+                            val parent = f.parentFile
+                            if (f.exists()) f.delete()
+                            parent?.listFiles()?.forEach { child ->
+                                if (child.name.startsWith(f.nameWithoutExtension)) child.delete()
+                            }
+                            if (parent != null && (parent.listFiles()?.isEmpty() == true)) parent.delete()
                         }
-                        if (parent != null && (parent.listFiles()?.isEmpty() == true)) parent.delete()
                     } catch (_: Exception) {}
                 }
             }
@@ -294,7 +313,7 @@ class MainActivity : AppCompatActivity() {
         val poster: String,
         val quality: Int,
         val dub: String,
-        val filePath: String,
+        var filePath: String,
         var bytesDone: Long,
         var totalBytes: Long,
         var speedBps: Long,
@@ -356,28 +375,121 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
-    private fun publishToPublicDownloads(srcFile: java.io.File, folder: String, mime: String) {
+    private fun publishToPublicDownloads(srcFile: java.io.File, folder: String, mime: String): String? {
         try {
+            val pubRoot = android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).absolutePath
+            if (srcFile.absolutePath.startsWith(pubRoot)) return srcFile.absolutePath
             if (android.os.Build.VERSION.SDK_INT >= 29) {
                 val cv = android.content.ContentValues().apply {
                     put(android.provider.MediaStore.Downloads.DISPLAY_NAME, srcFile.name)
                     put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
-                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/UHDStream/$folder")
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/uhdstream/$folder")
                     put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
                 }
-                val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: return
+                val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: return null
                 contentResolver.openOutputStream(uri)?.use { out ->
                     srcFile.inputStream().use { inp -> inp.copyTo(out) }
                 }
                 cv.clear()
                 cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
                 contentResolver.update(uri, cv, null, null)
+                srcFile.delete()
+                return uri.toString()
             } else {
-                val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "UHDStream/$folder")
+                val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "uhdstream/$folder")
                 pubDir.mkdirs()
                 val dest = java.io.File(pubDir, srcFile.name)
                 srcFile.copyTo(dest, overwrite = true)
+                srcFile.delete()
+                return dest.absolutePath
             }
+        } catch (_: Exception) {
+            return null
+        }
+    }
+
+    private fun fmtNotifBytes(b: Long): String {
+        if (b <= 0L) return "0 B"
+        return when {
+            b >= 1073741824L -> String.format(java.util.Locale.US, "%.2f GB", b / 1073741824.0)
+            b >= 1048576L -> String.format(java.util.Locale.US, "%.1f MB", b / 1048576.0)
+            else -> "${b / 1024L} KB"
+        }
+    }
+
+    private fun fmtNotifSpeed(bps: Long): String {
+        if (bps <= 0L) return ""
+        return if (bps >= 1048576L) {
+            String.format(java.util.Locale.US, "%.1f MB/s", bps / 1048576.0)
+        } else {
+            "${bps / 1024L} KB/s"
+        }
+    }
+
+    private fun updateDlNotification(task: DlTask) {
+        try {
+            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            val chId = "uhd_dl"
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                if (nm.getNotificationChannel(chId) == null) {
+                    val ch = android.app.NotificationChannel(
+                        chId,
+                        "Downloads",
+                        android.app.NotificationManager.IMPORTANCE_LOW
+                    )
+                    nm.createNotificationChannel(ch)
+                }
+            }
+            val pct = if (task.totalBytes > 0L) ((task.bytesDone * 100L) / task.totalBytes).toInt().coerceIn(0, 100) else 0
+            val doneStr = fmtNotifBytes(task.bytesDone)
+            val totalStr = if (task.totalBytes > 0L) fmtNotifBytes(task.totalBytes) else "?"
+            val spStr = fmtNotifSpeed(task.speedBps)
+
+            val infoText = when (task.status) {
+                "completed" -> "Completed • Download/uhdstream/${task.folder}"
+                "paused" -> "Paused ($pct%) • $doneStr / $totalStr"
+                "error" -> "Download failed"
+                else -> buildString {
+                    append(if (task.totalBytes > 0L) "$pct% • " else "")
+                    append("$doneStr / $totalStr")
+                    if (spStr.isNotEmpty()) append(" • $spStr")
+                }
+            }
+
+            val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+            val pi = if (launchIntent != null) {
+                android.app.PendingIntent.getActivity(
+                    this, 0, launchIntent,
+                    android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+                )
+            } else null
+
+            val b = androidx.core.app.NotificationCompat.Builder(this, chId)
+                .setSmallIcon(
+                    when (task.status) {
+                        "completed" -> android.R.drawable.stat_sys_download_done
+                        else -> android.R.drawable.stat_sys_download
+                    }
+                )
+                .setContentTitle(task.title)
+                .setContentText(infoText)
+                .setOnlyAlertOnce(true)
+                .setOngoing(task.status == "downloading")
+                .setAutoCancel(task.status == "completed" || task.status == "error")
+            if (pi != null) b.setContentIntent(pi)
+            if (task.status == "downloading" || task.status == "paused") {
+                b.setProgress(100, pct, task.status == "downloading" && task.totalBytes <= 0L)
+            } else {
+                b.setProgress(0, 0, false)
+            }
+            nm.notify(task.id.hashCode(), b.build())
+        } catch (_: Exception) {}
+    }
+
+    private fun cancelDlNotification(id: String) {
+        try {
+            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            nm.cancel(id.hashCode())
         } catch (_: Exception) {}
     }
 
@@ -411,6 +523,7 @@ class MainActivity : AppCompatActivity() {
                 val contentLen = c.contentLengthLong
                 task.totalBytes = if (contentLen > 0L) (existing + contentLen) else task.totalBytes
                 task.bytesDone = existing
+                updateDlNotification(task)
 
                 val buf = ByteArray(64 * 1024)
                 var lastTick = System.currentTimeMillis()
@@ -437,6 +550,7 @@ class MainActivity : AppCompatActivity() {
                                 bytesSinceTick = 0L
                                 lastTick = now
                                 dlSaveAll()
+                                updateDlNotification(task)
                             }
                         }
                     }
@@ -446,13 +560,18 @@ class MainActivity : AppCompatActivity() {
                 task.status = "completed"
                 if (task.totalBytes <= 0L) task.totalBytes = task.bytesDone
                 dlSaveAll()
+                updateDlNotification(task)
 
                 val vidMime = when (task.ext) {
                     "mkv" -> "video/x-matroska"
                     "ts" -> "video/mp2t"
                     else -> "video/mp4"
                 }
-                publishToPublicDownloads(outFile, task.folder, vidMime)
+                val pubPath = publishToPublicDownloads(outFile, task.folder, vidMime)
+                if (pubPath != null) {
+                    task.filePath = pubPath
+                    dlSaveAll()
+                }
 
                 if (task.subUrl.isNotEmpty()) {
                     try {
@@ -473,6 +592,7 @@ class MainActivity : AppCompatActivity() {
                     task.status = "error"
                     task.speedBps = 0L
                     dlSaveAll()
+                    updateDlNotification(task)
                 }
             }
         }
