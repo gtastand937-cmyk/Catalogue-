@@ -1541,18 +1541,23 @@ function renderDet(it,m){
         if(D.id!==curDetId)return;
         if(!vers||!vers.length){
           D.unavailable=true;
-          $("#pnote").textContent="Stream not available on provider."+(LAST_MOB_ERR?" ("+LAST_MOB_ERR+")":"");
+          $("#pnote").textContent="Stream not available on provider."+provWhy();
           $("#pb").textContent="Not Available";
           return;
         }
         D.vers=vers;
-        const r=await requestPlay(vers[0],true,D.se||0,D.ep||0);
-        if(D.id!==curDetId)return;
-        if(!good(r)){
+        let okIdx=-1;
+        for(let i=0;i<vers.length&&i<8;i++){
+          const r=await requestPlay(vers[i],true,D.se||0,D.ep||0);
+          if(D.id!==curDetId)return;
+          if(good(r)){okIdx=i;break}
+        }
+        if(okIdx<0){
           D.unavailable=true;
-          $("#pnote").textContent="Stream not available on provider."+(LAST_MOB_ERR?" ("+LAST_MOB_ERR+")":"");
+          $("#pnote").textContent="Stream not available on provider."+provWhy();
           $("#pb").textContent="Not Available";
         }else{
+          D.v=okIdx;
           $("#pnote").textContent="";
         }
       }catch(e){
@@ -1602,7 +1607,12 @@ function isStrictTitleMatch(candTitle,candYear,targetTitle,targetYear){
   return false;
 }
 
-async function resolveWebProvider(title,year){
+const WEBPROV={};
+function resolveWebProvider(title,year){
+  const k=nrm(title)+"|"+(year||"");
+  return WEBPROV[k]||(WEBPROV[k]=resolveWebProviderRaw(title,year).then(v=>{if(!v||!v.length)delete WEBPROV[k];return v}));
+}
+async function resolveWebProviderRaw(title,year){
   try{
     const html=await getFast(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(title),6000);
     const cands=parseProviderSearch(html).filter(c=>isStrictTitleMatch(c.title,c.year,title,year));
@@ -1632,7 +1642,7 @@ async function resolveWebProvider(title,year){
       };
     });
     return vers.length?vers:[{provider:"web",lang:"Original",subjectId:m.subjectId,detailPath:dp}];
-  }catch(e){LAST_MOB_ERR="MovieBox error: "+(e?.message||"failed");return []}
+  }catch(e){LAST_WEB_ERR="web provider: "+(e?.message||"failed");return []}
 }
 
 async function workerFetch(url,postBody){
@@ -1648,39 +1658,55 @@ async function workerFetch(url,postBody){
   return postBody?await postFast(url,postBody,12000):await getFast(url,12000);
 }
 
-let LAST_MOB_ERR="";
+let LAST_MOB_ERR="",LAST_WEB_ERR="";
+const provWhy=()=>{const w=[LAST_MOB_ERR,LAST_WEB_ERR].filter(Boolean).join(" | ");return w?" ("+w+")":""};
 async function resolveMobileBffProvider(title,year){
-  LAST_MOB_ERR="";
+  LAST_MOB_ERR="";LAST_WEB_ERR="";
+  const W="https://worker.zendax.me/api/moviebox?url=";
+  let best=null;
+  // 1) search the title on the MovieBox mobile API
   try{
-    const searchUrl="https://worker.zendax.me/api/moviebox?url="+encodeURIComponent("/wefeed-mobile-bff/subject-api/search/v2")+"&method=POST";
-    const tabWant=(D?.type==="series")?"TV":"Movie";
-    let raw=await workerFetch(searchUrl,{page:1,perPage:20,keyword:title,tabId:tabWant});
-    let j=JSON.parse(raw);
-    let list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
-    if(!list.length&&tabWant!=="Movie"){
-      raw=await workerFetch(searchUrl,{page:1,perPage:20,keyword:title,tabId:"Movie"});
-      j=JSON.parse(raw);
-      list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
-    }
-    if(!list.length){LAST_MOB_ERR="MovieBox search returned 0 items (code="+(j?.code??"?")+")";return []}
-    const cands=list.filter(s=>s?.subjectId&&s?.title&&isStrictTitleMatch(s.title,String(s.releaseDate||"").slice(0,4),title,year));
-    if(!cands.length){LAST_MOB_ERR="MovieBox found "+list.length+" items, none matched title/year";return []}
+    const searchUrl=W+encodeURIComponent("/wefeed-mobile-bff/subject-api/search/v2")+"&method=POST";
+    const tabs=[...new Set([(D?.type==="series")?"TV":"Movie","Movie","All"])];
     const target=nrm(title);
-    cands.sort((a,b)=>{
-      const ay=String(a.releaseDate||"").slice(0,4),by=String(b.releaseDate||"").slice(0,4);
-      return ((nrm(b.title)===target?100:0)+(year&&by===year?15:0))-((nrm(a.title)===target?100:0)+(year&&ay===year?15:0));
-    });
-    const best=cands[0];
-    const metaUrl="https://worker.zendax.me/api/moviebox?url="+encodeURIComponent("/wefeed-mobile-bff/subject-api/get?subjectId="+best.subjectId);
-    const mData=JSON.parse(await workerFetch(metaUrl))?.data||{};
-    const dubs=Array.isArray(mData.dubs)&&mData.dubs.length?mData.dubs:[{subjectId:best.subjectId,lanName:"Original"}];
-    return dubs.filter(d=>d?.subjectId).map(d=>({
-      provider:"mobile",
-      lang:(d.lanName||"Original")+" (MovieBox)",
-      subjectId:String(d.subjectId),
-      detailPath:String(best.detailPath||best.subjectId)
-    }));
-  }catch(_){return []}
+    for(const tab of tabs){
+      const j=JSON.parse(await workerFetch(searchUrl,{page:1,perPage:20,keyword:title,tabId:tab}));
+      const list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
+      const cands=list.filter(x=>x?.subjectId&&x?.title&&isStrictTitleMatch(x.title,String(x.releaseDate||"").slice(0,4),title,year));
+      if(cands.length){
+        cands.sort((x,y)=>{
+          const xy=String(x.releaseDate||"").slice(0,4),yy=String(y.releaseDate||"").slice(0,4);
+          return ((nrm(y.title)===target?100:0)+(year&&yy===year?15:0))-((nrm(x.title)===target?100:0)+(year&&xy===year?15:0));
+        });
+        best=cands[0];break;
+      }
+      LAST_MOB_ERR="mobile search ("+tab+"): "+list.length+" items, none matched (code="+(j?.code??"?")+")";
+    }
+  }catch(e){LAST_MOB_ERR="mobile search failed: "+(e?.message||e)}
+  // 2) fallback: MovieBox web and mobile share the same subject IDs, so reuse the web lookup (plain GET, no POST needed)
+  let subjectId=best?.subjectId?String(best.subjectId):"",dp=best?.detailPath||"",webVers=null;
+  if(!subjectId){
+    webVers=await resolveWebProvider(title,year);
+    if(webVers&&webVers.length){subjectId=String(webVers[0].subjectId);dp=webVers[0].detailPath||""}
+  }
+  if(!subjectId)return [];
+  // 3) list the dubs of this title on the mobile API
+  let dubs=[];
+  try{
+    const m=JSON.parse(await workerFetch(W+encodeURIComponent("/wefeed-mobile-bff/subject-api/get?subjectId="+subjectId)));
+    dubs=Array.isArray(m?.data?.dubs)?m.data.dubs.filter(d=>d?.subjectId):[];
+    if(!dubs.length&&m?.code!==0)LAST_MOB_ERR=(LAST_MOB_ERR?LAST_MOB_ERR+" | ":"")+"mobile get: code="+(m?.code??"?")+(m?.message?" "+m.message:"");
+  }catch(e){LAST_MOB_ERR=(LAST_MOB_ERR?LAST_MOB_ERR+" | ":"")+"mobile get failed: "+(e?.message||e)}
+  if(!dubs.length){
+    dubs=webVers&&webVers.length?webVers.map(v=>({subjectId:v.subjectId,lanName:v.lang})):[{subjectId,lanName:"Original"}];
+  }
+  const seen=new Set();
+  return dubs.filter(d=>d?.subjectId&&!seen.has(String(d.subjectId))&&seen.add(String(d.subjectId))).map(d=>({
+    provider:"mobile",
+    lang:(d.lanName||"Original")+" (MovieBox)",
+    subjectId:String(d.subjectId),
+    detailPath:String(dp||subjectId)
+  }));
 }
 
 async function resolveProviderForTitle(title,year){
@@ -1690,7 +1716,7 @@ async function resolveProviderForTitle(title,year){
     PROV_WEB?resolveWebProvider(title,year):Promise.resolve([]),
     PROV_MOBILE?resolveMobileBffProvider(title,year):Promise.resolve([])
   ]);
-  const vers=[...webVers,...mobVers];
+  const vers=[...mobVers,...webVers];
   if(!vers.length)return null;
   D._provCache=D._provCache||{};
   D._provCache[key]=vers;
@@ -1718,8 +1744,9 @@ async function requestPlay(v,withEpisode,se,ep){
         resolutions:String(x.resolution||720),
         size:Number(x.size||0)
       }));
+      if(!streams.length)LAST_MOB_ERR="mobile resource: 0 links (code="+(j?.code??"?")+(j?.message?", "+j.message:"")+")";
       return streams.length?{code:0,data:{hasResource:true,streams}}:null;
-    }catch(_){return null}
+    }catch(e){LAST_MOB_ERR="mobile resource failed: "+(e?.message||e);return null}
   }
   if(!v?.detailPath)return null;
   const p=new URLSearchParams({subjectId:v.subjectId,detailPath:v.detailPath});
@@ -1775,7 +1802,7 @@ async function play(se,ep){
       const vers=await resolveProviderForTitle(D.title,D.year);
       if(!vers||!vers.length){
         done();
-        alert("This title isn't available on the streaming provider.");
+        alert("This title isn't available on the streaming provider."+provWhy());
         return;
       }
       D.vers=vers;
