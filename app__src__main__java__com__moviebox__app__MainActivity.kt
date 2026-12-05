@@ -138,24 +138,342 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun downloadVideo(url: String, title: String, base: String, ext: String): Boolean {
-            return try {
-                val safeName = title.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "video" }.take(60)
-                val safeExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "mp4" }
-                val req = android.app.DownloadManager.Request(android.net.Uri.parse(url)).apply {
-                    setTitle("$title.$safeExt")
-                    setDescription("Downloading with UHD Stream")
-                    addRequestHeader("User-Agent", UA)
-                    addRequestHeader("Referer", "$base/")
-                    addRequestHeader("Origin", base)
-                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "UHDStream/$safeName.$safeExt")
+        fun getFileSize(id: Int, urlStr: String, base: String) {
+            thread {
+                var size = -1L
+                try {
+                    val c = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "HEAD"
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", UA)
+                        setRequestProperty("Referer", "$base/")
+                        setRequestProperty("Origin", base)
+                    }
+                    c.connect()
+                    size = c.contentLengthLong
+                    c.disconnect()
+                    if (size <= 0L) {
+                        val c2 = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 8000
+                            readTimeout = 8000
+                            instanceFollowRedirects = true
+                            setRequestProperty("User-Agent", UA)
+                            setRequestProperty("Referer", "$base/")
+                            setRequestProperty("Origin", base)
+                            setRequestProperty("Range", "bytes=0-0")
+                        }
+                        c2.connect()
+                        val cr = c2.getHeaderField("Content-Range") ?: ""
+                        val slash = cr.lastIndexOf('/')
+                        if (slash >= 0) {
+                            size = cr.substring(slash + 1).trim().toLongOrNull() ?: -1L
+                        }
+                        if (size <= 0L) size = c2.contentLengthLong
+                        c2.disconnect()
+                    }
+                } catch (_: Exception) {
+                    size = -1L
                 }
-                val dm = getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
-                dm.enqueue(req)
-                true
+                runOnUiThread { web.evaluateJavascript("window.__fsize($id,$size)", null) }
+            }
+        }
+
+        @JavascriptInterface
+        fun startDownload(
+            id: String,
+            url: String,
+            title: String,
+            folderName: String,
+            ext: String,
+            base: String,
+            subUrl: String,
+            subLang: String,
+            poster: String,
+            quality: Int,
+            dub: String
+        ) {
+            dlEnsureLoaded()
+            val safeFolder = folderName.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "Movie" }.take(50)
+            val safeName = title.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "video" }.take(60)
+            val safeExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "mp4" }
+            val dir = java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "UHDStream/$safeFolder")
+            dir.mkdirs()
+            val outFile = java.io.File(dir, "$safeName.$safeExt")
+
+            val task = DlTask(
+                id = id,
+                url = url,
+                title = title,
+                folder = safeFolder,
+                ext = safeExt,
+                base = base,
+                subUrl = subUrl,
+                subLang = subLang,
+                poster = poster,
+                quality = quality,
+                dub = dub,
+                filePath = outFile.absolutePath,
+                bytesDone = if (outFile.exists()) outFile.length() else 0L,
+                totalBytes = -1L,
+                speedBps = 0L,
+                status = "downloading",
+                date = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).format(java.util.Date())
+            )
+            dlTasks[id] = task
+            dlSaveAll()
+            dlRunTask(task)
+        }
+
+        @JavascriptInterface
+        fun pauseDownload(id: String) {
+            dlEnsureLoaded()
+            dlPaused.add(id)
+            dlTasks[id]?.let {
+                it.status = "paused"
+                it.speedBps = 0L
+                dlSaveAll()
+            }
+        }
+
+        @JavascriptInterface
+        fun resumeDownload(id: String) {
+            dlEnsureLoaded()
+            dlPaused.remove(id)
+            dlTasks[id]?.let {
+                if (it.status != "completed") {
+                    it.status = "downloading"
+                    dlSaveAll()
+                    dlRunTask(it)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun deleteDownload(id: String) {
+            dlEnsureLoaded()
+            dlPaused.add(id)
+            val task = dlTasks.remove(id)
+            dlSaveAll()
+            if (task != null) {
+                thread {
+                    try {
+                        val f = java.io.File(task.filePath)
+                        val parent = f.parentFile
+                        if (f.exists()) f.delete()
+                        parent?.listFiles()?.forEach { child ->
+                            if (child.name.startsWith(f.nameWithoutExtension)) child.delete()
+                        }
+                        if (parent != null && (parent.listFiles()?.isEmpty() == true)) parent.delete()
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun getDownloadsJson(): String {
+            dlEnsureLoaded()
+            val arr = org.json.JSONArray()
+            for (t in dlTasks.values.sortedByDescending { it.createdAt }) {
+                arr.put(t.toJson())
+            }
+            return arr.toString()
+        }
+    }
+
+    private data class DlTask(
+        val id: String,
+        val url: String,
+        val title: String,
+        val folder: String,
+        val ext: String,
+        val base: String,
+        val subUrl: String,
+        val subLang: String,
+        val poster: String,
+        val quality: Int,
+        val dub: String,
+        val filePath: String,
+        var bytesDone: Long,
+        var totalBytes: Long,
+        var speedBps: Long,
+        var status: String,
+        val date: String,
+        val createdAt: Long = System.currentTimeMillis()
+    ) {
+        fun toJson(): JSONObject = JSONObject().apply {
+            put("id", id); put("url", url); put("title", title); put("folder", folder)
+            put("ext", ext); put("base", base); put("subUrl", subUrl); put("subLang", subLang)
+            put("poster", poster); put("quality", quality); put("dub", dub); put("filePath", filePath)
+            put("bytesDone", bytesDone); put("totalBytes", totalBytes); put("speedBps", speedBps)
+            put("status", status); put("date", date); put("createdAt", createdAt)
+        }
+    }
+
+    private val dlTasks = java.util.concurrent.ConcurrentHashMap<String, DlTask>()
+    private val dlPaused = java.util.Collections.synchronizedSet(HashSet<String>())
+    @Volatile private var dlLoaded = false
+
+    private fun dlEnsureLoaded() {
+        if (dlLoaded) return
+        dlLoaded = true
+        try {
+            val raw = getSharedPreferences("uhd_dls", MODE_PRIVATE).getString("tasks", "[]") ?: "[]"
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val t = DlTask(
+                    id = o.getString("id"),
+                    url = o.getString("url"),
+                    title = o.getString("title"),
+                    folder = o.optString("folder", "Movie"),
+                    ext = o.optString("ext", "mp4"),
+                    base = o.optString("base", "https://officialmoviebox.com"),
+                    subUrl = o.optString("subUrl", ""),
+                    subLang = o.optString("subLang", ""),
+                    poster = o.optString("poster", ""),
+                    quality = o.optInt("quality", 720),
+                    dub = o.optString("dub", "Original"),
+                    filePath = o.getString("filePath"),
+                    bytesDone = o.optLong("bytesDone", 0L),
+                    totalBytes = o.optLong("totalBytes", -1L),
+                    speedBps = 0L,
+                    status = if (o.optString("status") == "completed") "completed" else "paused",
+                    date = o.optString("date", ""),
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                )
+                dlTasks[t.id] = t
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun dlSaveAll() {
+        try {
+            val arr = org.json.JSONArray()
+            dlTasks.values.forEach { arr.put(it.toJson()) }
+            getSharedPreferences("uhd_dls", MODE_PRIVATE).edit().putString("tasks", arr.toString()).apply()
+        } catch (_: Exception) {}
+    }
+
+    private fun publishToPublicDownloads(srcFile: java.io.File, folder: String, mime: String) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val cv = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, srcFile.name)
+                    put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                    put(android.provider.MediaStore.Downloads.RELATIVE_PATH, android.os.Environment.DIRECTORY_DOWNLOADS + "/UHDStream/$folder")
+                    put(android.provider.MediaStore.Downloads.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv) ?: return
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    srcFile.inputStream().use { inp -> inp.copyTo(out) }
+                }
+                cv.clear()
+                cv.put(android.provider.MediaStore.Downloads.IS_PENDING, 0)
+                contentResolver.update(uri, cv, null, null)
+            } else {
+                val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "UHDStream/$folder")
+                pubDir.mkdirs()
+                val dest = java.io.File(pubDir, srcFile.name)
+                srcFile.copyTo(dest, overwrite = true)
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun dlRunTask(task: DlTask) {
+        thread {
+            try {
+                val outFile = java.io.File(task.filePath)
+                outFile.parentFile?.mkdirs()
+                var existing = if (outFile.exists()) outFile.length() else 0L
+
+                val c = (URL(task.url).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 15000
+                    readTimeout = 25000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", UA)
+                    setRequestProperty("Referer", "${task.base}/")
+                    setRequestProperty("Origin", task.base)
+                    if (existing > 0L) setRequestProperty("Range", "bytes=$existing-")
+                }
+                val code = c.responseCode
+                if (code == 416) {
+                    task.status = "completed"
+                    task.speedBps = 0L
+                    dlSaveAll()
+                    return@thread
+                }
+                val append = (code == 206 && existing > 0L)
+                if (!append) {
+                    existing = 0L
+                }
+                val contentLen = c.contentLengthLong
+                task.totalBytes = if (contentLen > 0L) (existing + contentLen) else task.totalBytes
+                task.bytesDone = existing
+
+                val buf = ByteArray(64 * 1024)
+                var lastTick = System.currentTimeMillis()
+                var bytesSinceTick = 0L
+
+                java.io.FileOutputStream(outFile, append).use { fos ->
+                    c.inputStream.use { inp ->
+                        while (true) {
+                            if (dlPaused.contains(task.id)) {
+                                task.status = "paused"
+                                task.speedBps = 0L
+                                dlSaveAll()
+                                return@thread
+                            }
+                            val n = inp.read(buf)
+                            if (n <= 0) break
+                            fos.write(buf, 0, n)
+                            task.bytesDone += n
+                            bytesSinceTick += n
+                            val now = System.currentTimeMillis()
+                            val dt = now - lastTick
+                            if (dt >= 700) {
+                                task.speedBps = (bytesSinceTick * 1000L) / dt.coerceAtLeast(1L)
+                                bytesSinceTick = 0L
+                                lastTick = now
+                                dlSaveAll()
+                            }
+                        }
+                    }
+                }
+
+                task.speedBps = 0L
+                task.status = "completed"
+                if (task.totalBytes <= 0L) task.totalBytes = task.bytesDone
+                dlSaveAll()
+
+                val vidMime = when (task.ext) {
+                    "mkv" -> "video/x-matroska"
+                    "ts" -> "video/mp2t"
+                    else -> "video/mp4"
+                }
+                publishToPublicDownloads(outFile, task.folder, vidMime)
+
+                if (task.subUrl.isNotEmpty()) {
+                    try {
+                        val subExt = if (task.subUrl.contains(".vtt")) "vtt" else "srt"
+                        val subFile = java.io.File(outFile.parentFile, "${outFile.nameWithoutExtension} (${task.subLang}).$subExt")
+                        val sc = (URL(task.subUrl).openConnection() as HttpURLConnection).apply {
+                            connectTimeout = 10000
+                            readTimeout = 15000
+                            setRequestProperty("User-Agent", UA)
+                            setRequestProperty("Referer", "${task.base}/")
+                        }
+                        sc.inputStream.use { sin -> subFile.outputStream().use { sout -> sin.copyTo(sout) } }
+                        publishToPublicDownloads(subFile, task.folder, if (subExt == "vtt") "text/vtt" else "application/x-subrip")
+                    } catch (_: Exception) {}
+                }
             } catch (_: Exception) {
-                false
+                if (!dlPaused.contains(task.id)) {
+                    task.status = "error"
+                    task.speedBps = 0L
+                    dlSaveAll()
+                }
             }
         }
     }
