@@ -1101,7 +1101,8 @@ function jikanCard(a){
     id:String(a.mal_id||""),
     source:"jikan",
     type:a.type==="Movie"?"movie":"series",
-    title:String(a.title_english||a.title||"").trim(),
+    title:String(a.title||a.title_english||"").trim(),
+    altTitles:[a.title,a.title_english,...(Array.isArray(a.title_synonyms)?a.title_synonyms:[])].filter(Boolean),
     image:img,
     background:img,
     genres,
@@ -1358,7 +1359,8 @@ async function openDet(it){
       const totalEps=Number(a.episodes||0);
       const vids=it.type==="series"&&totalEps>0?Array.from({length:Math.min(totalEps,200)},(_,i)=>({season:1,episode:i+1,title:""})):[];
       m={
-        id:String(a.mal_id||it.id),type:it.type,name:a.title_english||a.title||it.title,
+        id:String(a.mal_id||it.id),type:it.type,name:a.title||a.title_english||it.title,
+        altTitles:[a.title,a.title_english,...(Array.isArray(a.title_synonyms)?a.title_synonyms:[])].filter(Boolean),
         poster:a.images?.jpg?.large_image_url||it.image,background:a.images?.jpg?.large_image_url||it.background,
         genres:[...(a.genres||[]),...(a.themes||[])].map(g=>g.name),description:a.synopsis||it.description,
         releaseInfo:String(a.year||it.releaseInfo||""),released:String(a.aired?.from||"").slice(0,10),imdbRating:a.score?String(a.score):it.imdbRating,
@@ -1487,13 +1489,18 @@ function renderDet(it,m){
     });
 
   const cleanTitle=(m.name||it.title).replace(/\s*\[.*?\]\s*$/,"");
+  const origTitle=String(m.originalTitle||m.original_title||m.originalName||m.original_name||"").trim();
+  const rawAlts=[cleanTitle,origTitle,...(Array.isArray(m.altTitles)?m.altTitles:[]),...(Array.isArray(it.altTitles)?it.altTitles:[]),...(Array.isArray(m.aliases)?m.aliases:[]),...(Array.isArray(m.akas)?m.akas:[])];
+  if(cleanTitle.includes(":"))rawAlts.push(cleanTitle.split(":")[0].trim());
+  const altSeen=new Set();
+  const altTitles=rawAlts.map(s=>String(s||"").replace(/\s*\[.*?\]\s*$/,"").trim()).filter(s=>s&&!altSeen.has(nrm(s))&&altSeen.add(nrm(s)));
   const year=String(m.releaseInfo||it.releaseInfo||"").slice(0,4);
   const unreleasedDate=isUnreleased(m,year);
   const trailer=extractTrailer(m);
-  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m)),unreleased:unreleasedDate,trailer,unavailable:false};
+  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,origTitle,altTitles,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m)),unreleased:unreleasedDate,trailer,unavailable:false};
   const meta=[year,m.country].filter(Boolean).join(" · ");
   const stars=(m.cast||[]).filter(Boolean).slice(0,6).join(", ");
-  $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>
+  $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>${origTitle&&nrm(origTitle)!==nrm(D.title)?`<div style="color:var(--mu);font-size:13px;margin:-4px 0 6px">${esc(origTitle)}</div>`:""}
     ${m.imdbRating?`<span class="rt">★ ${esc(m.imdbRating)}</span> `:""}<span style="color:var(--mu);font-size:13px">${esc(meta)}</span>
     <div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
     <div style="display:flex;gap:10px;margin:14px 0 4px">
@@ -1828,15 +1835,24 @@ async function resolveMobileBffProvider(title,year){
   }));
 }
 
+async function resolveOneTitle(qTitle,year){
+  const [castleVers,webVers,mobVers]=await Promise.all([
+    PROV_CASTLE?resolveCastleProvider(qTitle,year):Promise.resolve([]),
+    PROV_WEB?resolveWebProvider(qTitle,year):Promise.resolve([]),
+    PROV_MOBILE?resolveMobileBffProvider(qTitle,year):Promise.resolve([])
+  ]);
+  return [...castleVers,...webVers,...mobVers];
+}
+
 async function resolveProviderForTitle(title,year){
   const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_CASTLE?1:0)+(PROV_WEB?1:0)+(PROV_MOBILE?1:0);
   if(D._provCache&&D._provCache[key])return D._provCache[key];
-  const [castleVers,webVers,mobVers]=await Promise.all([
-    PROV_CASTLE?resolveCastleProvider(title,year):Promise.resolve([]),
-    PROV_WEB?resolveWebProvider(title,year):Promise.resolve([]),
-    PROV_MOBILE?resolveMobileBffProvider(title,year):Promise.resolve([])
-  ]);
-  const vers=[...castleVers,...webVers,...mobVers];
+  const queries=[title,...(Array.isArray(D?.altTitles)?D.altTitles:[])].filter((t,i,arr)=>t&&arr.findIndex(x=>nrm(x)===nrm(t))===i);
+  let vers=[];
+  for(const q of queries){
+    vers=await resolveOneTitle(q,year);
+    if(vers.length)break;
+  }
   if(!vers.length)return null;
   D._provCache=D._provCache||{};
   D._provCache[key]=vers;
