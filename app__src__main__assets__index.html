@@ -1141,7 +1141,7 @@ async function openDet(it){
       m={
         id:String(s.id),type:"series",name:s.name,poster:s.image?.original||it.image,background:s.image?.original||it.background,
         genres:s.genres||it.genres,description:String(s.summary||it.description||"").replace(/<[^>]+>/g,""),
-        releaseInfo:String(s.premiered||it.releaseInfo||"").slice(0,4),imdbRating:s.rating?.average?String(s.rating.average):it.imdbRating,
+        releaseInfo:String(s.premiered||it.releaseInfo||"").slice(0,4),released:s.premiered||"",imdbRating:s.rating?.average?String(s.rating.average):it.imdbRating,
         country:s.network?.country?.name||"",videos:eps
       };
     }else if(it.source==="jikan"){
@@ -1153,7 +1153,8 @@ async function openDet(it){
         id:String(a.mal_id||it.id),type:it.type,name:a.title_english||a.title||it.title,
         poster:a.images?.jpg?.large_image_url||it.image,background:a.images?.jpg?.large_image_url||it.background,
         genres:[...(a.genres||[]),...(a.themes||[])].map(g=>g.name),description:a.synopsis||it.description,
-        releaseInfo:String(a.year||it.releaseInfo||""),imdbRating:a.score?String(a.score):it.imdbRating,
+        releaseInfo:String(a.year||it.releaseInfo||""),released:String(a.aired?.from||"").slice(0,10),imdbRating:a.score?String(a.score):it.imdbRating,
+        trailers:a.trailer?.youtube_id?[{source:a.trailer.youtube_id,type:"Trailer"}]:[],
         rating:a.rating||"",videos:vids
       };
     }else{
@@ -1174,6 +1175,40 @@ async function openDet(it){
     if(tStatus==="mature"||needsAgeConfirm(m))it._mature=true;
     renderDet(it,m);
   }catch(e){$("#dbody").innerHTML=`<h2>${esc(it.title)}</h2><p>Couldn't load details.<br><small>${esc(e.message)}</small></p>`}
+}
+
+function extractTrailer(m){
+  const ts=Array.isArray(m.trailerStreams)?m.trailerStreams:[];
+  for(const s of ts){
+    if(s?.url)return {type:"url",val:s.url};
+    if(s?.ytId)return {type:"yt",val:s.ytId};
+  }
+  const tr=Array.isArray(m.trailers)?m.trailers:[];
+  for(const t of tr){
+    if(t?.source)return {type:"yt",val:t.source};
+  }
+  if(m.trailer?.youtube_id)return {type:"yt",val:m.trailer.youtube_id};
+  if(m.trailer?.url)return {type:"url",val:m.trailer.url};
+  return null;
+}
+function isUnreleased(m,year){
+  const rel=String(m.released||"").trim();
+  if(/^\d{4}-\d{2}-\d{2}/.test(rel)){
+    const ts=Date.parse(rel.slice(0,10));
+    if(!isNaN(ts)&&ts>Date.now())return rel.slice(0,10);
+  }
+  const y=Number(year);
+  if(y>new Date().getFullYear())return String(y);
+  return "";
+}
+function openTrailer(tr){
+  if(!tr)return;
+  if(tr.type==="yt"){
+    const u="https://www.youtube.com/watch?v="+encodeURIComponent(tr.val);
+    window.open(u,"_blank");
+  }else{
+    window.open(tr.val,"_blank");
+  }
 }
 
 function renderDet(it,m){
@@ -1198,24 +1233,31 @@ function renderDet(it,m){
 
   const cleanTitle=(m.name||it.title).replace(/\s*\[.*?\]\s*$/,"");
   const year=String(m.releaseInfo||it.releaseInfo||"").slice(0,4);
-  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m))};
+  const unreleasedDate=isUnreleased(m,year);
+  const trailer=extractTrailer(m);
+  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m)),unreleased:unreleasedDate,trailer,unavailable:false};
   const meta=[year,m.country].filter(Boolean).join(" · ");
   const stars=(m.cast||[]).filter(Boolean).slice(0,6).join(", ");
   $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>
     ${m.imdbRating?`<span class="rt">★ ${esc(m.imdbRating)}</span> `:""}<span style="color:var(--mu);font-size:13px">${esc(meta)}</span>
     <div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>
-    <button class="play" id="pb">▶ Play</button>
+    <div style="display:flex;gap:10px;margin:14px 0 4px">
+      <button class="play" id="pb" style="margin:0;flex:1">${unreleasedDate?"⏳ Not Released Yet":"▶ Play"}</button>
+      <button class="play" id="tb" style="margin:0;flex:1;background:#211c12;color:var(--ac2);border:1px solid var(--line)" ${trailer?"":"hidden"}>${unreleasedDate?"🎬 Play Trailer":"🎬 Watch Trailer"}</button>
+    </div>
+    <div id="pnote" style="font-size:12.5px;color:var(--ac2);margin:4px 0 8px">${unreleasedDate?"Not released yet ("+esc(unreleasedDate)+")":"Checking stream availability…"}</div>
     <button class="sn" id="hideT" style="margin:8px 0">🚫 Hide this title</button>
     <p>${esc(m.description||"No synopsis available.")}</p>
     ${stars?`<h3>Cast</h3><p>${esc(stars)}</p>`:""}
     ${seasons.length?`<h3>Episodes</h3><div id="sns">${seasons.map((s,i)=>`<button class="sn ${i?"":"on"}" data-i="${i}">Season ${s.n}</button>`).join("")}</div><div id="eps"></div>`:""}`;
   $("#pb").onclick=()=>seasons.length?play(D.se,D.ep):play();
+  $("#tb").onclick=()=>openTrailer(D.trailer);
   $("#hideT").onclick=()=>{HIDDEN.add(String(D.id));try{localStorage.setItem("hidden1",JSON.stringify([...HIDDEN]))}catch(e){}$("#det").classList.remove("open");reset()};
   if(seasons.length){
     const selectEp=(s,ep)=>{
       D.se=s;D.ep=ep;
       document.querySelectorAll("#eps .ep").forEach(b=>b.classList.toggle("on",+b.dataset.s===s&&+b.dataset.e===ep));
-      $("#pb").textContent=`▶ Play S${String(s).padStart(2,"0")} E${String(ep).padStart(2,"0")}`;
+      if(!D.unreleased&&!D.unavailable)$("#pb").textContent=`▶ Play S${String(s).padStart(2,"0")} E${String(ep).padStart(2,"0")}`;
     };
     const show=i=>{
       const n=seasons[i].n;
@@ -1226,6 +1268,35 @@ function renderDet(it,m){
     show(0);
     $("#sns").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;document.querySelectorAll("#sns .sn").forEach(b=>b.classList.toggle("on",b===e.target));show(i)};
     $("#eps").onclick=e=>{const b=e.target.closest(".ep");if(b)selectEp(+b.dataset.s,+b.dataset.e)};
+  }
+
+  // Pre-check provider availability before opening the player
+  if(!unreleasedDate){
+    const curDetId=D.id;
+    (async()=>{
+      try{
+        const vers=await resolveProviderForTitle(D.title,D.year);
+        if(D.id!==curDetId)return;
+        if(!vers||!vers.length){
+          D.unavailable=true;
+          $("#pnote").textContent="Stream not available on provider for this title.";
+          $("#pb").textContent="Not Available";
+          return;
+        }
+        D.vers=vers;
+        const r=await requestPlay(vers[0],true,D.se||0,D.ep||0);
+        if(D.id!==curDetId)return;
+        if(!good(r)){
+          D.unavailable=true;
+          $("#pnote").textContent="Stream not available on provider for this title.";
+          $("#pb").textContent="Not Available";
+        }else{
+          $("#pnote").textContent="";
+        }
+      }catch(e){
+        if(D.id===curDetId)$("#pnote").textContent="";
+      }
+    })();
   }
 }
 
@@ -1254,24 +1325,38 @@ function parseProviderSearch(html){
   return out;
 }
 
+function isStrictTitleMatch(candTitle,candYear,targetTitle,targetYear){
+  const a=nrm(candTitle),b=nrm(targetTitle);
+  if(!a||!b)return false;
+  if(targetYear&&candYear&&/^\d{4}$/.test(targetYear)&&/^\d{4}$/.test(candYear)){
+    if(Math.abs(Number(targetYear)-Number(candYear))>1)return false;
+  }
+  if(a===b)return true;
+  const minLen=Math.min(a.length,b.length),maxLen=Math.max(a.length,b.length);
+  if((a.includes(b)||b.includes(a))&&minLen/maxLen>=0.85)return true;
+  return false;
+}
+
 async function resolveProviderForTitle(title,year){
   const key="prov:"+nrm(title)+":"+(year||"");
   if(D._provCache&&D._provCache[key])return D._provCache[key];
-  const html=await get(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(title));
-  const cands=parseProviderSearch(html);
+  const html=await getFast(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(title),6000);
+  const cands=parseProviderSearch(html).filter(c=>isStrictTitleMatch(c.title,c.year,title,year));
   if(!cands.length)return null;
   const target=nrm(title);
   cands.sort((a,b)=>{
     const an=nrm(a.title),bn=nrm(b.title);
-    const as=(an===target?100:an.startsWith(target)?50:an.includes(target)?20:0)+(year&&a.year===year?15:0);
-    const bs=(bn===target?100:bn.startsWith(target)?50:bn.includes(target)?20:0)+(year&&b.year===year?15:0);
+    const as=(an===target?100:0)+(year&&a.year===year?15:0);
+    const bs=(bn===target?100:0)+(year&&b.year===year?15:0);
     return bs-as;
   });
   const best=cands[0];
-  const detHtml=await get(cfg.base+"/moviesDetail/"+best.detailPath);
+  const detHtml=await getFast(cfg.base+"/moviesDetail/"+best.detailPath,6000);
   const det=findDetail(nuxt(detHtml));
   const m=det?.subject;
   if(!m||!m.subjectId)return null;
+  const mYear=String(m.releaseDate||"").slice(0,4);
+  if(!isStrictTitleMatch(m.title||best.title,mYear,title,year))return null;
   const dp=m.detailPath||best.detailPath;
   const dubs=m.dubs&&m.dubs.length?m.dubs:[{subjectId:m.subjectId,detailPath:dp,lanName:"Original",original:true}];
   const vers=dubs.filter(b=>b.subjectId&&(b.detailPath||dp)).map(b=>{
@@ -1314,6 +1399,14 @@ let LASTPLAY={};
 window.__switchDub=(i,pos)=>{D.v=i;window.__resumeAt=pos||0;play(LASTPLAY.se,LASTPLAY.ep)};
 
 async function play(se,ep){
+  if(D.unreleased){
+    alert(`"${D.title}" has not been released yet (${D.unreleased}).`);
+    return;
+  }
+  if(D.unavailable){
+    alert(`Stream is not available for "${D.title}".`);
+    return;
+  }
   if(STRICT&&D.mature&&!window.__resumeAt){
     if(!confirm(`18+ / Mature Content Warning\n\n"${D.title}" is rated 18+ / Mature (e.g. Horror or Thriller). Do you want to continue playing?`))return;
     if(PIN&&!askPin())return;
@@ -1359,10 +1452,12 @@ async function play(se,ep){
       r=await requestPlay(v,false,se,ep);
     }
     if(!good(r)){
-      done();ensurePl();
-      $("#pst").textContent=r?.data?.limited?"Provider is limiting playback for this session. Try again later.":"No playable stream found.";
-      $("#srcs").innerHTML="<div style='color:#9a9aae;font-size:13px'>This title isn\u2019t available to stream right now. Try another title.</div>";
-      $("#sheet").classList.add("open");return;
+      done();
+      D.unavailable=true;
+      if($("#pnote"))$("#pnote").textContent=r?.data?.limited?"Provider is rate-limiting right now. Try again later.":"Stream not available on provider for this title.";
+      if($("#pb"))$("#pb").textContent="Not Available";
+      alert(r?.data?.limited?"Provider is limiting playback for this session. Try again later.":"Stream not available for this title.");
+      return;
     }
     SRC=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(b.q-a.q)||((a.t==="mpd")-(b.t==="mpd")));
     $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("");
