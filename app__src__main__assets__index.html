@@ -752,6 +752,13 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
     <div class="cardbox">
       <div class="set-row">
         <div class="set-row-text">
+          <b>Castle</b>
+          <small>CastleTV provider (1080p/720p/480p direct &amp; multi-dub)</small>
+        </div>
+        <button class="set-switch on" id="provCastleBtn" role="switch" aria-checked="true" aria-label="Castle"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
           <b>MovieBox</b>
           <small>Mobile BFF provider (direct MP4 &amp; backup streams)</small>
         </div>
@@ -954,8 +961,8 @@ function findDetail(v,seen=new Set()){
 // Tier 1 (EXPLICIT_BLOCK): sex, nudity, hot, kiss, erotic, porn -> permanently hidden from catalogue & search.
 // Tier 2 (MATURE_RATING): normal 18+ / R / TV-MA / Horror titles -> kept visible, asks confirmation before playing.
 let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){}
-let PROV_MOBILE=true,PROV_WEB=true;
-try{PROV_MOBILE=localStorage.getItem("prov_mobile")!=="0";PROV_WEB=localStorage.getItem("prov_web")!=="0"}catch(e){}
+let PROV_CASTLE=true,PROV_MOBILE=true,PROV_WEB=true;
+try{PROV_CASTLE=localStorage.getItem("prov_castle")!=="0";PROV_MOBILE=localStorage.getItem("prov_mobile")!=="0";PROV_WEB=localStorage.getItem("prov_web")!=="0"}catch(e){}
 const EXPLICIT_GENRE=/\b(erotic|erotica|adult|sexploitation|softcore|hentai|ecchi|nudity|porn)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
@@ -1607,6 +1614,105 @@ function isStrictTitleMatch(candTitle,candYear,targetTitle,targetYear){
   return false;
 }
 
+
+// ---- Castle streaming provider (from castleCore.ts) ----
+const CASTLE_API="https://api.hlowb.com",CASTLE_CH="IndiaA",CASTLE_CT="1",CASTLE_LANG="en-US",CASTLE_MODE="1",CASTLE_PKG="com.external.castle",CASTLE_MKT="GuanWang",CASTLE_SIGN="ED0955EB04E67A1D9F3305B95454FED485261475",CASTLE_AV="13",CASTLE_LOC="1001",CASTLE_UA="okhttp/4.9.0",CASTLE_SUF="T!BgJB";
+const CASTLE_HDR={Cookie:"",Referer:"","User-Agent":CASTLE_UA,Accept:"*/*"};
+const CASTLE_QNUM={"3":1080,"2":720,"1":480};
+const C_SBOX=[0x63,0x7c,0x77,0x7b,0xf2,0x6b,0x6f,0xc5,0x30,0x01,0x67,0x2b,0xfe,0xd7,0xab,0x76,0xca,0x82,0xc9,0x7d,0xfa,0x59,0x47,0xf0,0xad,0xd4,0xa2,0xaf,0x9c,0xa4,0x72,0xc0,0xb7,0xfd,0x93,0x26,0x36,0x3f,0xf7,0xcc,0x34,0xa5,0xe5,0xf1,0x71,0xd8,0x31,0x15,0x04,0xc7,0x23,0xc3,0x18,0x96,0x05,0x9a,0x07,0x12,0x80,0xe2,0xeb,0x27,0xb2,0x75,0x09,0x83,0x2c,0x1a,0x1b,0x6e,0x5a,0xa0,0x52,0x3b,0xd6,0xb3,0x29,0xe3,0x2f,0x84,0x53,0xd1,0x00,0xed,0x20,0xfc,0xb1,0x5b,0x6a,0xcb,0xbe,0x39,0x4a,0x4c,0x58,0xcf,0xd0,0xef,0xaa,0xfb,0x43,0x4d,0x33,0x85,0x45,0xf9,0x02,0x7f,0x50,0x3c,0x9f,0xa8,0x51,0xa3,0x40,0x8f,0x92,0x9d,0x38,0xf5,0xbc,0xb6,0xda,0x21,0x10,0xff,0xf3,0xd2,0xcd,0x0c,0x13,0xec,0x5f,0x97,0x44,0x17,0xc4,0xa7,0x7e,0x3d,0x64,0x5d,0x19,0x73,0x60,0x81,0x4f,0xdc,0x22,0x2a,0x90,0x88,0x46,0xee,0xb8,0x14,0xde,0x5e,0x0b,0xdb,0xe0,0x32,0x3a,0x0a,0x49,0x06,0x24,0x5c,0xc2,0xd3,0xac,0x62,0x91,0x95,0xe4,0x79,0xe7,0xc8,0x37,0x6d,0x8d,0xd5,0x4e,0xa9,0x6c,0x56,0xf4,0xea,0x65,0x7a,0xae,0x08,0xba,0x78,0x25,0x2e,0x1c,0xa6,0xb4,0xc6,0xe8,0xdd,0x74,0x1f,0x4b,0xbd,0x8b,0x8a,0x70,0x3e,0xb5,0x66,0x48,0x03,0xf6,0x0e,0x61,0x35,0x57,0xb9,0x86,0xc1,0x1d,0x9e,0xe1,0xf8,0x98,0x11,0x69,0xd9,0x8e,0x94,0x9b,0x1e,0x87,0xe9,0xce,0x55,0x28,0xdf,0x8c,0xa1,0x89,0x0d,0xbf,0xe6,0x42,0x68,0x41,0x99,0x2d,0x0f,0xb0,0x54,0xbb,0x16];
+const C_ISBOX=new Uint8Array(256);for(let i=0;i<256;i++)C_ISBOX[C_SBOX[i]]=i;
+const C_RCON=[0x00,0x01,0x02,0x04,0x08,0x10,0x20,0x40,0x80,0x1b,0x36];
+const cAesMul=(a,b)=>{let p=0;for(let i=0;i<8;i++){if(b&1)p^=a;const hi=a&0x80;a=(a<<1)&0xff;if(hi)a^=0x1b;b>>=1}return p};
+const C_M9=Uint8Array.from({length:256},(_,n)=>cAesMul(0x09,n)),C_M11=Uint8Array.from({length:256},(_,n)=>cAesMul(0x0b,n)),C_M13=Uint8Array.from({length:256},(_,n)=>cAesMul(0x0d,n)),C_M14=Uint8Array.from({length:256},(_,n)=>cAesMul(0x0e,n));
+const C_T0=new Int32Array(256),C_T1=new Int32Array(256),C_T2=new Int32Array(256),C_T3=new Int32Array(256);
+for(let i=0;i<256;i++){const b=C_ISBOX[i],w=(C_M14[b]<<24)|(C_M9[b]<<16)|(C_M13[b]<<8)|C_M11[b];C_T0[i]=w;C_T1[i]=(w>>>8)|(w<<24);C_T2[i]=(w>>>16)|(w<<16);C_T3[i]=(w>>>24)|(w<<8)}
+function cKeyExp(kb){
+  const w=new Uint32Array(44);for(let i=0;i<4;i++)w[i]=(kb[4*i]<<24)|(kb[4*i+1]<<16)|(kb[4*i+2]<<8)|kb[4*i+3];
+  for(let i=4;i<44;i++){let t=w[i-1];if(i%4===0){t=(t<<8)|(t>>>24);t=(C_SBOX[(t>>>24)&255]<<24)|(C_SBOX[(t>>>16)&255]<<16)|(C_SBOX[(t>>>8)&255]<<8)|C_SBOX[t&255];t^=C_RCON[i/4]<<24}w[i]=w[i-4]^t}
+  return w;
+}
+function cInvMix(w){const a=w>>>24,b=(w>>>16)&255,c=(w>>>8)&255,d=w&255;return((C_M14[a]^C_M11[b]^C_M13[c]^C_M9[d])<<24)|((C_M9[a]^C_M14[b]^C_M11[c]^C_M13[d])<<16)|((C_M13[a]^C_M9[b]^C_M14[c]^C_M11[d])<<8)|(C_M11[a]^C_M13[b]^C_M9[c]^C_M14[d])}
+function cDecBlk(blk,w){
+  let t0=((blk[0]<<24)|(blk[1]<<16)|(blk[2]<<8)|blk[3])^w[40],t1=((blk[4]<<24)|(blk[5]<<16)|(blk[6]<<8)|blk[7])^w[41],t2=((blk[8]<<24)|(blk[9]<<16)|(blk[10]<<8)|blk[11])^w[42],t3=((blk[12]<<24)|(blk[13]<<16)|(blk[14]<<8)|blk[15])^w[43];
+  for(let r=9;r>0;r--){const a=C_T0[t0>>>24]^C_T1[(t3>>>16)&255]^C_T2[(t2>>>8)&255]^C_T3[t1&255]^w[r*4],b=C_T0[t1>>>24]^C_T1[(t0>>>16)&255]^C_T2[(t3>>>8)&255]^C_T3[t2&255]^w[r*4+1],c=C_T0[t2>>>24]^C_T1[(t1>>>16)&255]^C_T2[(t0>>>8)&255]^C_T3[t3&255]^w[r*4+2],d=C_T0[t3>>>24]^C_T1[(t2>>>16)&255]^C_T2[(t1>>>8)&255]^C_T3[t0&255]^w[r*4+3];t0=a;t1=b;t2=c;t3=d}
+  const ws=[t0,t1,t2,t3],out=new Uint8Array(16);
+  for(let c=0;c<4;c++){out[c*4]=C_ISBOX[ws[c]>>>24]^(w[c]>>>24);out[c*4+1]=C_ISBOX[(ws[(c+3)%4]>>>16)&255]^(w[c]>>>16);out[c*4+2]=C_ISBOX[(ws[(c+2)%4]>>>8)&255]^(w[c]>>>8);out[c*4+3]=C_ISBOX[ws[(c+1)%4]&255]^w[c]}
+  return out;
+}
+function cB64Bytes(s){const bin=atob(String(s||"").replace(/\s/g,""));const out=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)out[i]=bin.charCodeAt(i);return out}
+function cDecryptCBC(b64,key){
+  const cb=cB64Bytes(b64),w=cKeyExp(key);for(let i=4;i<44;i++)if(i>=4&&i<40)w[i]=cInvMix(w[i]);
+  const out=new Uint8Array(cb.length);let prev=key;
+  for(let off=0;off<cb.length;off+=16){const blk=cb.subarray(off,off+16),dec=cDecBlk(blk,w);for(let i=0;i<16;i++)out[off+i]=dec[i]^prev[i];prev=blk}
+  const pad=out[out.length-1];const trimmed=(pad>0&&pad<=16)?out.subarray(0,out.length-pad):out;
+  return new TextDecoder().decode(trimmed);
+}
+function cDeriveKey(secB64){
+  const d=cB64Bytes(secB64),s=new TextEncoder().encode(CASTLE_SUF),k=new Uint8Array(16);let idx=0;
+  for(let i=0;i<d.length&&idx<16;i++)k[idx++]=d[i];
+  for(let i=0;i<s.length&&idx<16;i++)k[idx++]=s[i];
+  return k;
+}
+let C_KEY=null,C_KEY_AT=0;
+async function castleKey(){
+  if(C_KEY&&Date.now()-C_KEY_AT<300000)return C_KEY;
+  const raw=await getFast(`${CASTLE_API}/v0.1/system/getSecurityKey/1?channel=${CASTLE_CH}&clientType=${CASTLE_CT}&lang=${CASTLE_LANG}`,8000,CASTLE_HDR);
+  const j=JSON.parse(raw);
+  if(!j||j.code!==200||!j.data)throw new Error("Castle key failed");
+  C_KEY=cDeriveKey(j.data);C_KEY_AT=Date.now();return C_KEY;
+}
+function castleUnwrap(raw,key){
+  try{const j=JSON.parse(raw);if(j&&typeof j==="object"&&j.data&&typeof j.data==="object")return j}catch(_){}
+  let cipher=String(raw||"").trim();
+  try{const j=JSON.parse(raw);if(j&&typeof j.data==="string")cipher=j.data}catch(_){}
+  try{const d=JSON.parse(cipher);if(d&&typeof d==="object")return d}catch(_){}
+  const plain=cDecryptCBC(cipher,key);
+  return JSON.parse(plain.replace(/"([A-Za-z0-9_]*Id|id)"\s*:\s*(-?\d+)/g,'"$1":"$2"'));
+}
+async function castleGet(url){const k=await castleKey();return castleUnwrap(await getFast(url,10000,CASTLE_HDR),k)}
+async function castlePost(url,body){const k=await castleKey();return castleUnwrap(await postFast(url,body,10000,CASTLE_HDR),k)}
+const castleDetails=id=>castleGet(`${CASTLE_API}/film-api/v1.9.9/movie?channel=${CASTLE_CH}&clientType=${CASTLE_CT}&lang=${CASTLE_LANG}&movieId=${encodeURIComponent(String(id))}&packageName=${CASTLE_PKG}`);
+const castlePickDet=env=>{const o=env?.data;if(!o||typeof o!=="object")return {};const i=o.data;return(i&&typeof i==="object"&&(i.title||i.episodes||i.seasons||i.id))?i:o};
+const castlePickRows=env=>Array.isArray(env?.data?.rows)?env.data.rows:Array.isArray(env?.data?.data?.rows)?env.data.data.rows:[];
+
+let LAST_CASTLE_ERR="";
+async function resolveCastleProvider(title,year){
+  LAST_CASTLE_ERR="";
+  try{
+    const env=await castleGet(`${CASTLE_API}/film-api/v1.1.0/movie/searchByKeyword?channel=${CASTLE_CH}&clientType=${CASTLE_CT}&keyword=${encodeURIComponent(title)}&lang=${CASTLE_LANG}&mode=${CASTLE_MODE}&packageName=${CASTLE_PKG}&page=1&size=30`);
+    const rows=castlePickRows(env);
+    const cands=rows.filter(r=>(r?.id||r?.redirectId)&&(r?.title||r?.name)&&isStrictTitleMatch(r.title||r.name,r.publishTime?String(new Date(Number(r.publishTime)).getFullYear()):"",title,year));
+    if(!cands.length){LAST_CASTLE_ERR="Castle: 0 matching results";return []}
+    const target=nrm(title);
+    cands.sort((a,b)=>{
+      const ay=a.publishTime?String(new Date(Number(a.publishTime)).getFullYear()):"",by=b.publishTime?String(new Date(Number(b.publishTime)).getFullYear()):"";
+      return ((nrm(b.title||b.name)===target?100:0)+(year&&by===year?15:0))-((nrm(a.title||a.name)===target?100:0)+(year&&ay===year?15:0));
+    });
+    const best=cands[0];
+    const movieId=String(best.id??best.redirectId);
+    const detEnv=await castleDetails(movieId);
+    const det=castlePickDet(detEnv);
+    if(!det||!det.title){LAST_CASTLE_ERR="Castle: empty details";return []}
+    const seasons=Array.isArray(det.seasons)?det.seasons:[];
+    const episodes=Array.isArray(det.episodes)?det.episodes:[];
+    const seasonMap={};
+    for(const s of seasons){if(s?.movieId)seasonMap[String(s.number??1)]=String(s.movieId)}
+    const ownerId=String(det.id??movieId);
+    const firstEp=episodes[0];
+    const tracks=Array.isArray(firstEp?.tracks)?firstEp.tracks:[];
+    const perLang=tracks.some(t=>t&&t.existIndividualVideo===true);
+    if(perLang){
+      const out=[];
+      for(const t of tracks){
+        if(!t||t.languageId==null)continue;
+        out.push({provider:"castle",lang:(t.languageName||t.abbreviate||"Unknown")+" (Castle)",subjectId:ownerId,detailPath:ownerId,langId:String(t.languageId),seasonMap});
+      }
+      if(out.length)return out;
+    }
+    return [{provider:"castle",lang:"Original (Castle)",subjectId:ownerId,detailPath:ownerId,langId:null,seasonMap}];
+  }catch(e){LAST_CASTLE_ERR="Castle: "+(e?.message||"failed");return []}
+}
+
 const WEBPROV={};
 function resolveWebProvider(title,year){
   const k=nrm(title)+"|"+(year||"");
@@ -1661,7 +1767,7 @@ async function workerFetch(url,postBody){
 
 let LAST_MOB_ERR="",LAST_WEB_ERR="";
 const mobErr=m=>{if(!LAST_MOB_ERR.includes(m))LAST_MOB_ERR=(LAST_MOB_ERR?LAST_MOB_ERR+" | ":"")+m;if(LAST_MOB_ERR.length>300)LAST_MOB_ERR=LAST_MOB_ERR.slice(0,300)+"…"};
-const provWhy=()=>{const w=[LAST_MOB_ERR,LAST_WEB_ERR].filter(Boolean).join(" | ");return w?" ("+w+")":""};
+const provWhy=()=>{const w=[LAST_CASTLE_ERR,LAST_MOB_ERR,LAST_WEB_ERR].filter(Boolean).join(" | ");return w?" ("+w+")":""};
 async function resolveMobileBffProvider(title,year){
   LAST_MOB_ERR="";LAST_WEB_ERR="";
   const W="https://worker.zendax.me/api/moviebox?url=";
@@ -1712,13 +1818,14 @@ async function resolveMobileBffProvider(title,year){
 }
 
 async function resolveProviderForTitle(title,year){
-  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_WEB?1:0)+(PROV_MOBILE?1:0);
+  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_CASTLE?1:0)+(PROV_WEB?1:0)+(PROV_MOBILE?1:0);
   if(D._provCache&&D._provCache[key])return D._provCache[key];
-  const [webVers,mobVers]=await Promise.all([
+  const [castleVers,webVers,mobVers]=await Promise.all([
+    PROV_CASTLE?resolveCastleProvider(title,year):Promise.resolve([]),
     PROV_WEB?resolveWebProvider(title,year):Promise.resolve([]),
     PROV_MOBILE?resolveMobileBffProvider(title,year):Promise.resolve([])
   ]);
-  const vers=[...mobVers,...webVers];
+  const vers=[...castleVers,...webVers,...mobVers];
   if(!vers.length)return null;
   D._provCache=D._provCache||{};
   D._provCache[key]=vers;
@@ -1727,6 +1834,37 @@ async function resolveProviderForTitle(title,year){
 
 async function requestPlay(v,withEpisode,se,ep){
   if(!v?.subjectId)return null;
+  if(v.provider==="castle"){
+    try{
+      const targetMovieId=(se>0&&v.seasonMap&&v.seasonMap[String(se)])?v.seasonMap[String(se)]:v.subjectId;
+      const detEnv=await castleDetails(targetMovieId);
+      const det=castlePickDet(detEnv);
+      const eps=Array.isArray(det.episodes)?det.episodes:[];
+      if(!eps.length)return null;
+      let epObj=eps[0];
+      if(ep>0){
+        epObj=eps.find(e=>Number(e.number)===Number(ep))||eps[Number(ep)-1]||eps[0];
+      }
+      if(!epObj?.id)return null;
+      const epId=String(epObj.id);
+      const url=`${CASTLE_API}/film-api/v2.0.1/movie/getVideo2?clientType=${CASTLE_CT}&packageName=${CASTLE_PKG}&channel=${CASTLE_CH}&lang=${CASTLE_LANG}`;
+      const results=await Promise.allSettled(["3","2","1"].map(res=>{
+        const body={mode:CASTLE_MODE,appMarket:CASTLE_MKT,clientType:CASTLE_CT,woolUser:"false",apkSignKey:CASTLE_SIGN,androidVersion:CASTLE_AV,movieId:String(targetMovieId),episodeId:epId,isNewUser:"true",resolution:res,packageName:CASTLE_PKG};
+        if(v.langId!=null&&v.langId!=="")body.languageId=String(v.langId);
+        return castlePost(url,body).then(envV=>({res,v:envV?.data?.data??envV?.data??{}}));
+      }));
+      const seenU=new Set(),streams=[];
+      for(const r of results){
+        if(r.status!=="fulfilled")continue;
+        const u=r.value.v?.videoUrl;
+        if(!u||r.value.v?.permissionDenied===true||seenU.has(u))continue;
+        seenU.add(u);
+        streams.push({url:u,format:/\.m3u8(\?|#|$)/i.test(u)?"M3U8":"MP4",resolutions:String(CASTLE_QNUM[r.value.res]||720),size:0});
+      }
+      if(!streams.length)LAST_CASTLE_ERR="Castle: 0 playable links";
+      return streams.length?{code:0,data:{hasResource:true,streams}}:null;
+    }catch(e){LAST_CASTLE_ERR="Castle: "+(e?.message||"failed");return null}
+  }
   if(v.provider==="mobile"){
     try{
       const seVal=se||1,epVal=ep||1;
@@ -2174,17 +2312,23 @@ if(maxDlSel){
   };
 }
 const provSync=()=>{
-  const mb=$("#provMobileBtn"),wb=$("#provWebBtn");
+  const cb=$("#provCastleBtn"),mb=$("#provMobileBtn"),wb=$("#provWebBtn");
+  if(cb){cb.classList.toggle("on",PROV_CASTLE);cb.setAttribute("aria-checked",PROV_CASTLE?"true":"false")}
   if(mb){mb.classList.toggle("on",PROV_MOBILE);mb.setAttribute("aria-checked",PROV_MOBILE?"true":"false")}
   if(wb){wb.classList.toggle("on",PROV_WEB);wb.setAttribute("aria-checked",PROV_WEB?"true":"false")}
 };
+if($("#provCastleBtn"))$("#provCastleBtn").onclick=()=>{
+  if(PROV_CASTLE&&!PROV_MOBILE&&!PROV_WEB){alert("Keep at least one streaming provider enabled.");return}
+  PROV_CASTLE=!PROV_CASTLE;try{localStorage.setItem("prov_castle",PROV_CASTLE?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
 if($("#provMobileBtn"))$("#provMobileBtn").onclick=()=>{
-  if(PROV_MOBILE&&!PROV_WEB){alert("Keep at least one streaming provider enabled.");return}
+  if(PROV_MOBILE&&!PROV_CASTLE&&!PROV_WEB){alert("Keep at least one streaming provider enabled.");return}
   PROV_MOBILE=!PROV_MOBILE;try{localStorage.setItem("prov_mobile",PROV_MOBILE?"1":"0")}catch(e){}
   if(window.D)D._provCache={};provSync();
 };
 if($("#provWebBtn"))$("#provWebBtn").onclick=()=>{
-  if(PROV_WEB&&!PROV_MOBILE){alert("Keep at least one streaming provider enabled.");return}
+  if(PROV_WEB&&!PROV_CASTLE&&!PROV_MOBILE){alert("Keep at least one streaming provider enabled.");return}
   PROV_WEB=!PROV_WEB;try{localStorage.setItem("prov_web",PROV_WEB?"1":"0")}catch(e){}
   if(window.D)D._provCache={};provSync();
 };
