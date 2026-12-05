@@ -48,7 +48,8 @@ class PlayerActivity : AppCompatActivity() {
         val subjectId: String,
         val detailPath: String,
         val fallbackSubjectId: String,
-        val fallbackDetailPath: String
+        val fallbackDetailPath: String,
+        val provider: String = "web"
     )
 
     private var player: ExoPlayer? = null
@@ -176,7 +177,8 @@ class PlayerActivity : AppCompatActivity() {
                     subjectId = o.optString("subjectId", ""),
                     detailPath = o.optString("detailPath", detailPath),
                     fallbackSubjectId = o.optString("fallbackSubjectId", ""),
-                    fallbackDetailPath = o.optString("fallbackDetailPath", "")
+                    fallbackDetailPath = o.optString("fallbackDetailPath", ""),
+                    provider = o.optString("provider", "web")
                 )
             }
         }
@@ -414,7 +416,25 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun requestPlayForDub(subjectId: String, dp: String, withEp: Boolean): List<Triple<Triple<String, String, Int>, String, String>> {
+    private fun requestPlayForDub(subjectId: String, dp: String, withEp: Boolean, provider: String = "web"): List<Triple<Triple<String, String, Int>, String, String>> {
+        if (provider == "mobile") {
+            if (subjectId.isEmpty()) return emptyList()
+            val seVal = if (seasonNum > 0) seasonNum else 1
+            val epVal = if (episodeNum > 0) episodeNum else 1
+            val inner = "/wefeed-mobile-bff/subject-api/resource?subjectId=${Uri.encode(subjectId)}&page=1&perPage=30&all=0&startPosition=$epVal&endPosition=$epVal&pagerMode=0&resolution=1080&se=$seVal&epFrom=$epVal"
+            val j = httpGetJson("https://worker.zendax.me/api/moviebox?url=${Uri.encode(inner)}", "$base/") ?: return emptyList()
+            val arr = j.optJSONObject("data")?.optJSONArray("list") ?: return emptyList()
+            val out = ArrayList<Triple<Triple<String, String, Int>, String, String>>()
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val u = item.optString("resourceLink", "")
+                if (u.isEmpty()) continue
+                val t = parseType(item.optString("format", ""), u)
+                val q = item.optInt("resolution", 0).let { if (it > 0) it else parseQual(item.optString("resolutions", "")) }
+                out.add(Triple(Triple(u, t, q), "", ""))
+            }
+            return out.sortedWith(compareByDescending<Triple<Triple<String, String, Int>, String, String>> { it.first.third }.thenBy { it.first.second == "mpd" })
+        }
         if (subjectId.isEmpty() || dp.isEmpty()) return emptyList()
         val qs = StringBuilder("subjectId=${Uri.encode(subjectId)}&detailPath=${Uri.encode(dp)}")
         if (withEp && seasonNum > 0) {
@@ -465,18 +485,18 @@ class PlayerActivity : AppCompatActivity() {
         say("Loading ${dubs.getOrElse(which) { ver.lang }}…")
 
         thread {
-            var found = requestPlayForDub(ver.subjectId, ver.detailPath, true)
+            var found = requestPlayForDub(ver.subjectId, ver.detailPath, true, ver.provider)
             var usedSubjectId = ver.subjectId
             var usedDetailPath = ver.detailPath
 
             if (found.isEmpty() && ver.fallbackSubjectId.isNotEmpty()) {
                 val fbDp = ver.fallbackDetailPath.ifEmpty { ver.detailPath }
-                found = requestPlayForDub(ver.fallbackSubjectId, fbDp, true)
+                found = requestPlayForDub(ver.fallbackSubjectId, fbDp, true, ver.provider)
                 usedSubjectId = ver.fallbackSubjectId
                 usedDetailPath = fbDp
             }
             if (found.isEmpty()) {
-                found = requestPlayForDub(ver.subjectId, ver.detailPath, false)
+                found = requestPlayForDub(ver.subjectId, ver.detailPath, false, ver.provider)
                 usedSubjectId = ver.subjectId
                 usedDetailPath = ver.detailPath
             }
@@ -555,13 +575,13 @@ class PlayerActivity : AppCompatActivity() {
             seasonNum = nextSe
             episodeNum = nextEp
 
-            var found = requestPlayForDub(subjId, dp, true)
+            var found = requestPlayForDub(subjId, dp, true, ver?.provider ?: "web")
             var usedSubjectId = subjId
             var usedDetailPath = dp
 
             if (found.isEmpty() && ver != null && ver.fallbackSubjectId.isNotEmpty()) {
                 val fbDp = ver.fallbackDetailPath.ifEmpty { dp }
-                found = requestPlayForDub(ver.fallbackSubjectId, fbDp, true)
+                found = requestPlayForDub(ver.fallbackSubjectId, fbDp, true, ver.provider)
                 usedSubjectId = ver.fallbackSubjectId
                 usedDetailPath = fbDp
             }

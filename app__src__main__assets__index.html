@@ -748,6 +748,26 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
   </div>
 
   <div class="set-group">
+    <div class="set-title">Streaming Providers</div>
+    <div class="cardbox">
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>MovieBox</b>
+          <small>Mobile BFF provider (direct MP4 &amp; backup streams)</small>
+        </div>
+        <button class="set-switch on" id="provMobileBtn" role="switch" aria-checked="true" aria-label="MovieBox"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Moviebox web</b>
+          <small>Web provider (officialmoviebox.com)</small>
+        </div>
+        <button class="set-switch on" id="provWebBtn" role="switch" aria-checked="true" aria-label="Moviebox web"></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="set-group">
     <div class="set-title">Safety &amp; Parental</div>
     <div class="cardbox">
       <div class="set-row">
@@ -874,6 +894,29 @@ async function get(url,extraHeaders={}){
   throw last||new Error("Network error");
 }
 const getFast=(url,ms=5000,h={})=>Promise.race([get(url,h),new Promise((_,rej)=>setTimeout(()=>rej(new Error("Timeout")),ms))]);
+async function postFast(url,bodyObj,ms=6000,extraHeaders={}){
+  const bodyStr=JSON.stringify(bodyObj);
+  if(typeof Android!=="undefined"&&Android.httpPost){
+    return Promise.race([
+      new Promise((ok,rej)=>{
+        const id=++NID;
+        NP[id]=(st,b)=>{
+          const t=new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0)));
+          if(st<200||st>=300)rej(new Error("HTTP "+st));else ok(t);
+        };
+        Android.httpPost(id,url,JSON.stringify(extraHeaders||{}),bodyStr);
+      }),
+      new Promise((_,rej)=>setTimeout(()=>rej(new Error("Timeout")),ms))
+    ]);
+  }
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+  try{
+    const r=await fetch(url,{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json",...extraHeaders},body:bodyStr});
+    clearTimeout(t);
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    return await r.text();
+  }catch(e){clearTimeout(t);throw e}
+}
 
 // ---- Nuxt data decoder (used only when resolving MovieBox stream pages) ----
 function nuxt(html){
@@ -911,6 +954,8 @@ function findDetail(v,seen=new Set()){
 // Tier 1 (EXPLICIT_BLOCK): sex, nudity, hot, kiss, erotic, porn -> permanently hidden from catalogue & search.
 // Tier 2 (MATURE_RATING): normal 18+ / R / TV-MA / Horror titles -> kept visible, asks confirmation before playing.
 let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){}
+let PROV_MOBILE=true,PROV_WEB=true;
+try{PROV_MOBILE=localStorage.getItem("prov_mobile")!=="0";PROV_WEB=localStorage.getItem("prov_web")!=="0"}catch(e){}
 const EXPLICIT_GENRE=/\b(erotic|erotica|adult|sexploitation|softcore|hentai|ecchi|nudity|porn)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
@@ -1554,48 +1599,98 @@ function isStrictTitleMatch(candTitle,candYear,targetTitle,targetYear){
   return false;
 }
 
+async function resolveWebProvider(title,year){
+  try{
+    const html=await getFast(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(title),6000);
+    const cands=parseProviderSearch(html).filter(c=>isStrictTitleMatch(c.title,c.year,title,year));
+    if(!cands.length)return [];
+    const target=nrm(title);
+    cands.sort((a,b)=>((nrm(b.title)===target?100:0)+(year&&b.year===year?15:0))-((nrm(a.title)===target?100:0)+(year&&a.year===year?15:0)));
+    const best=cands[0];
+    const detHtml=await getFast(cfg.base+"/moviesDetail/"+best.detailPath,6000);
+    const det=findDetail(nuxt(detHtml));
+    const m=det?.subject;
+    if(!m||!m.subjectId)return [];
+    const mYear=String(m.releaseDate||"").slice(0,4);
+    if(!isStrictTitleMatch(m.title||best.title,mYear,title,year))return [];
+    const dp=m.detailPath||best.detailPath;
+    const dubs=m.dubs&&m.dubs.length?m.dubs:[{subjectId:m.subjectId,detailPath:dp,lanName:"Original",original:true}];
+    const vers=dubs.filter(b=>b.subjectId&&(b.detailPath||dp)).map(b=>{
+      const targetId=b.subjectId||m.subjectId,targetPath=b.detailPath||dp;
+      const alternate=dubs.find(d=>d.subjectId&&d.subjectId!==targetId&&(d.original||/original/i.test(d.lanName||"")||d.lanCode==="en"))||
+        dubs.find(d=>d.subjectId&&d.subjectId!==targetId);
+      return {
+        provider:"web",
+        lang:b.lanName||b.lanCode||"Original",
+        subjectId:targetId,
+        detailPath:targetPath,
+        fallbackSubjectId:targetId!==m.subjectId?m.subjectId:alternate?.subjectId,
+        fallbackDetailPath:targetId!==m.subjectId?dp:alternate?.detailPath
+      };
+    });
+    return vers.length?vers:[{provider:"web",lang:"Original",subjectId:m.subjectId,detailPath:dp}];
+  }catch(_){return []}
+}
+
+async function resolveMobileBffProvider(title,year){
+  try{
+    const searchUrl="https://worker.zendax.me/api/moviebox?url="+encodeURIComponent("/wefeed-mobile-bff/subject-api/search/v2")+"&method=POST";
+    const raw=await postFast(searchUrl,{page:1,perPage:20,keyword:title,tabId:""},6000);
+    const j=JSON.parse(raw);
+    const list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
+    const cands=list.filter(s=>s?.subjectId&&s?.title&&isStrictTitleMatch(s.title,String(s.releaseDate||"").slice(0,4),title,year));
+    if(!cands.length)return [];
+    const target=nrm(title);
+    cands.sort((a,b)=>{
+      const ay=String(a.releaseDate||"").slice(0,4),by=String(b.releaseDate||"").slice(0,4);
+      return ((nrm(b.title)===target?100:0)+(year&&by===year?15:0))-((nrm(a.title)===target?100:0)+(year&&ay===year?15:0));
+    });
+    const best=cands[0];
+    const metaUrl="https://worker.zendax.me/api/moviebox?url="+encodeURIComponent("/wefeed-mobile-bff/subject-api/get?subjectId="+best.subjectId);
+    const mData=JSON.parse(await getFast(metaUrl,6000))?.data||{};
+    const dubs=Array.isArray(mData.dubs)&&mData.dubs.length?mData.dubs:[{subjectId:best.subjectId,lanName:"Original"}];
+    return dubs.filter(d=>d?.subjectId).map(d=>({
+      provider:"mobile",
+      lang:(d.lanName||"Original")+" (Alt)",
+      subjectId:String(d.subjectId),
+      detailPath:String(best.detailPath||best.subjectId)
+    }));
+  }catch(_){return []}
+}
+
 async function resolveProviderForTitle(title,year){
-  const key="prov:"+nrm(title)+":"+(year||"");
+  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_WEB?1:0)+(PROV_MOBILE?1:0);
   if(D._provCache&&D._provCache[key])return D._provCache[key];
-  const html=await getFast(cfg.base+"/newWeb/searchResult?keyword="+encodeURIComponent(title),6000);
-  const cands=parseProviderSearch(html).filter(c=>isStrictTitleMatch(c.title,c.year,title,year));
-  if(!cands.length)return null;
-  const target=nrm(title);
-  cands.sort((a,b)=>{
-    const an=nrm(a.title),bn=nrm(b.title);
-    const as=(an===target?100:0)+(year&&a.year===year?15:0);
-    const bs=(bn===target?100:0)+(year&&b.year===year?15:0);
-    return bs-as;
-  });
-  const best=cands[0];
-  const detHtml=await getFast(cfg.base+"/moviesDetail/"+best.detailPath,6000);
-  const det=findDetail(nuxt(detHtml));
-  const m=det?.subject;
-  if(!m||!m.subjectId)return null;
-  const mYear=String(m.releaseDate||"").slice(0,4);
-  if(!isStrictTitleMatch(m.title||best.title,mYear,title,year))return null;
-  const dp=m.detailPath||best.detailPath;
-  const dubs=m.dubs&&m.dubs.length?m.dubs:[{subjectId:m.subjectId,detailPath:dp,lanName:"Original",original:true}];
-  const vers=dubs.filter(b=>b.subjectId&&(b.detailPath||dp)).map(b=>{
-    const targetId=b.subjectId||m.subjectId,targetPath=b.detailPath||dp;
-    const alternate=dubs.find(d=>d.subjectId&&d.subjectId!==targetId&&(d.original||/original/i.test(d.lanName||"")||d.lanCode==="en"))||
-      dubs.find(d=>d.subjectId&&d.subjectId!==targetId);
-    return {
-      lang:b.lanName||b.lanCode||"Original",
-      subjectId:targetId,
-      detailPath:targetPath,
-      fallbackSubjectId:targetId!==m.subjectId?m.subjectId:alternate?.subjectId,
-      fallbackDetailPath:targetId!==m.subjectId?dp:alternate?.detailPath
-    };
-  });
-  if(!vers.length)vers.push({lang:"Original",subjectId:m.subjectId,detailPath:dp});
+  const [webVers,mobVers]=await Promise.all([
+    PROV_WEB?resolveWebProvider(title,year):Promise.resolve([]),
+    PROV_MOBILE?resolveMobileBffProvider(title,year):Promise.resolve([])
+  ]);
+  const vers=[...webVers,...mobVers];
+  if(!vers.length)return null;
   D._provCache=D._provCache||{};
   D._provCache[key]=vers;
   return vers;
 }
 
 async function requestPlay(v,withEpisode,se,ep){
-  if(!v?.subjectId||!v?.detailPath)return null;
+  if(!v?.subjectId)return null;
+  if(v.provider==="mobile"){
+    try{
+      const seVal=se||1,epVal=ep||1;
+      const inner=`/wefeed-mobile-bff/subject-api/resource?subjectId=${encodeURIComponent(v.subjectId)}&page=1&perPage=30&all=0&startPosition=${epVal}&endPosition=${epVal}&pagerMode=0&resolution=1080&se=${seVal}&epFrom=${epVal}`;
+      const raw=await getFast("https://worker.zendax.me/api/moviebox?url="+encodeURIComponent(inner),6000);
+      const j=JSON.parse(raw);
+      const list=j?.data?.list||[];
+      const streams=list.filter(x=>x?.resourceLink).map(x=>({
+        url:x.resourceLink,
+        format:x.format||"MP4",
+        resolutions:String(x.resolution||720),
+        size:Number(x.size||0)
+      }));
+      return streams.length?{code:0,data:{hasResource:true,streams}}:null;
+    }catch(_){return null}
+  }
+  if(!v?.detailPath)return null;
   const p=new URLSearchParams({subjectId:v.subjectId,detailPath:v.detailPath});
   if(withEpisode&&se){p.set("se",String(se));p.set("ep",String(ep||1))}
   try{
@@ -1667,6 +1762,13 @@ async function play(se,ep){
     }
     if(!good(r)){
       r=await requestPlay(v,false,se,ep);
+    }
+    if(!good(r)){
+      const other=D.vers.find(x=>x.provider!==v.provider);
+      if(other){
+        r=await requestPlay(other,true,se,ep);
+        if(good(r))PB=other;
+      }
     }
     if(!good(r)){
       done();
@@ -2011,6 +2113,22 @@ if(maxDlSel){
     if(window.Android&&Android.setMaxConcurrentDownloads)Android.setMaxConcurrentDownloads(n);
   };
 }
+const provSync=()=>{
+  const mb=$("#provMobileBtn"),wb=$("#provWebBtn");
+  if(mb){mb.classList.toggle("on",PROV_MOBILE);mb.setAttribute("aria-checked",PROV_MOBILE?"true":"false")}
+  if(wb){wb.classList.toggle("on",PROV_WEB);wb.setAttribute("aria-checked",PROV_WEB?"true":"false")}
+};
+if($("#provMobileBtn"))$("#provMobileBtn").onclick=()=>{
+  if(PROV_MOBILE&&!PROV_WEB){alert("Keep at least one streaming provider enabled.");return}
+  PROV_MOBILE=!PROV_MOBILE;try{localStorage.setItem("prov_mobile",PROV_MOBILE?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+if($("#provWebBtn"))$("#provWebBtn").onclick=()=>{
+  if(PROV_WEB&&!PROV_MOBILE){alert("Keep at least one streaming provider enabled.");return}
+  PROV_WEB=!PROV_WEB;try{localStorage.setItem("prov_web",PROV_WEB?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+provSync();
 initCatalog();
 
 // ---- premium player controller ----

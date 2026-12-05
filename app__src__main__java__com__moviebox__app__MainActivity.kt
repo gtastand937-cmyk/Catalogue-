@@ -84,6 +84,36 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun httpPost(id: Int, url: String, headersJson: String, bodyStr: String) {
+            thread {
+                var status = 0
+                var body = ByteArray(0)
+                try {
+                    val c = (URL(url).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        doOutput = true
+                        connectTimeout = 15000
+                        readTimeout = 20000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", UA)
+                        setRequestProperty("Accept", "application/json, text/html")
+                        setRequestProperty("Content-Type", "application/json")
+                    }
+                    val h = JSONObject(headersJson)
+                    h.keys().forEach { k -> c.setRequestProperty(k, h.getString(k)) }
+                    c.outputStream.use { os -> os.write(bodyStr.toByteArray(Charsets.UTF_8)) }
+                    status = c.responseCode
+                    val stream = if (status in 200..299) c.inputStream else c.errorStream
+                    body = stream?.readBytes() ?: ByteArray(0)
+                } catch (_: Exception) {
+                    status = 0
+                }
+                val b64 = Base64.encodeToString(body, Base64.NO_WRAP)
+                runOnUiThread { web.evaluateJavascript("window.__nat($id,$status,'$b64')", null) }
+            }
+        }
+
+        @JavascriptInterface
         fun playNative(json: String) {
             runOnUiThread {
                 playerLauncher.launch(Intent(this@MainActivity, PlayerActivity::class.java).putExtra("data", json))
