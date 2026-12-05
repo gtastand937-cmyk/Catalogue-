@@ -596,13 +596,112 @@ button:focus-visible,a:focus-visible,input:focus-visible{
   background-size:220% 100%;
 }
 
+
+/* ── Single-line brand + bottom navigation ── */
+header .row{flex:0 0 auto;min-width:0}
+h1{white-space:nowrap;font-size:22px!important;line-height:1.1}
+body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
+#bnav{
+  position:fixed;left:0;right:0;bottom:0;z-index:22;
+  display:flex;align-items:center;justify-content:space-around;
+  background:rgba(10,9,7,.96);backdrop-filter:blur(16px);
+  border-top:1px solid var(--line);
+  padding:7px 10px calc(7px + env(safe-area-inset-bottom));
+}
+.nb{
+  flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;
+  background:none;border:0;color:var(--mu);font-size:11px;font-weight:700;
+  padding:6px 4px;border-radius:12px;
+}
+.nb i{font-style:normal;font-size:18px;line-height:1}
+.nb.on{color:var(--ac2);background:rgba(198,161,91,.12)}
+.page-panel{max-width:760px;margin:0 auto;padding:18px 16px 32px}
+.page-panel h2{margin:0 0 14px;font-size:22px;color:var(--ac2)}
+.dl-card{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:10px;
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+}
+.dl-card img{width:46px;height:68px;object-fit:cover;border-radius:8px;background:#1a1710;flex:none}
+.dl-info{flex:1;min-width:0}
+.dl-info b{display:block;font-size:14px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dl-info small{display:block;color:var(--mu);font-size:12px;margin-top:3px}
+.dl-acts{display:flex;gap:6px}
+.dl-acts button{background:#211b10;border:1px solid var(--line);color:var(--ac2);border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700}
+#setPanel .set-group{margin-bottom:18px}
+#setPanel .set-title{
+  font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;
+  color:var(--ac2);margin:0 0 8px 4px;opacity:.9;
+}
+#setPanel .cardbox{
+  background:linear-gradient(155deg,rgba(31,26,18,.98),rgba(15,14,11,.98));
+  border:1px solid rgba(214,176,92,.24);border-radius:18px;overflow:hidden;
+  box-shadow:0 12px 32px rgba(0,0,0,.35);
+}
+#setPanel .set-row{
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:15px 16px;border-bottom:1px solid rgba(214,176,92,.12);
+}
+#setPanel .set-row:last-child{border-bottom:0}
+#setPanel .set-row-text{flex:1;min-width:0}
+#setPanel .set-row-text b{display:block;font-size:14.5px;color:var(--tx);font-weight:700}
+#setPanel .set-row-text small{display:block;font-size:12px;color:var(--mu);margin-top:3px;line-height:1.35}
+#setPanel .set-pill{
+  background:rgba(198,161,91,.14);border:1px solid rgba(214,176,92,.38);
+  color:var(--ac2);border-radius:999px;padding:7px 14px;font-size:12px;font-weight:700;
+  white-space:nowrap;
+}
+#setPanel .set-switch{
+  position:relative;width:48px;height:28px;border-radius:999px;border:0;
+  background:#2a251c;transition:background .2s;flex:none;padding:0;
+}
+#setPanel .set-switch::after{
+  content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;
+  background:#bfb6a2;transition:transform .2s,background .2s;
+}
+#setPanel .set-switch.on{background:var(--gold-grad)}
+#setPanel .set-switch.on::after{transform:translateX(20px);background:#17120a}
+#setPanel .set-field{padding:14px 16px;border-bottom:1px solid rgba(214,176,92,.12)}
+#setPanel .set-field:last-child{border-bottom:0}
+#setPanel label{display:block;font-size:12.5px;color:var(--tx);font-weight:700;margin:0 0 4px}
+#setPanel .set-hint{display:block;font-size:11.5px;color:var(--mu);margin:0 0 8px}
+#setPanel input{
+  width:100%;padding:11px 12px;border-radius:11px;border:1px solid rgba(214,176,92,.22);
+  background:#0a0907;color:#f5ead2;font-size:13px;outline:0;
+}
+#setPanel input:focus{border-color:var(--ac);box-shadow:0 0 0 3px rgba(198,161,91,.12)}
+#setPanel .set-save{
+  width:100%;margin-top:6px;padding:14px;border:0;border-radius:14px;
+  background:var(--gold-grad);color:#17120a;font-size:14.5px;font-weight:800;
+  letter-spacing:.2px;box-shadow:0 8px 24px rgba(157,117,47,.25);
+}
+
+#dlModal{
+  position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.78);backdrop-filter:blur(10px);
+  display:none;align-items:center;justify-content:center;padding:18px;
+}
+#dlModal.open{display:flex}
+#dlModal .dlbox{
+  width:100%;max-width:420px;border-radius:20px;padding:20px;
+  background:linear-gradient(155deg,#211c12,#11100d);
+  border:1px solid rgba(214,176,92,.32);box-shadow:0 24px 60px rgba(0,0,0,.6);
+}
+#dlModal h3{margin:0 0 14px;font-size:18px;color:var(--ac2)}
+#dlModal label{display:block;font-size:12px;color:var(--mu);font-weight:700;margin:10px 0 5px}
+#dlModal select{
+  width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--line);
+  background:#0b0a07;color:#f5ead2;font-size:13px;outline:0;
+}
+#dlModal .dlbtns{display:flex;gap:10px;margin-top:18px}
+#dlModal .dlbtns button{flex:1;padding:12px;border-radius:12px;font-size:13.5px;font-weight:800}
+#dlCancel{background:#211b10;border:1px solid var(--line);color:var(--tx)}
+#dlGo{background:var(--gold-grad);border:0;color:#17120a}
 </style>
 </head>
 <body>
-<header>
-  <div class="row"><h1>UHD <b>Stream</b></h1><button class="ib" id="sb">⚙</button></div>
+<header id="hdr">
+  <div class="row"><h1>UHD <b>Stream</b></h1></div>
   <div class="tabs" id="tabs"></div>
-  <span class="safe-badge" title="Titles with adult or explicit indicators in their available catalogue metadata are filtered out.">ADULT CONTENT FILTER</span><input id="q" type="search" placeholder="Search titles (press Enter)…">
+  <input id="q" type="search" placeholder="Search titles (press Enter)…">
 </header>
 <main>
   <section id="spotlight" class="spotlight" hidden aria-label="Featured title">
@@ -618,6 +717,43 @@ button:focus-visible,a:focus-visible,input:focus-visible{
   <div id="grid"></div>
   <button class="more" id="more" hidden>Load more</button>
 </main>
+
+<section id="dlPanel" class="page-panel" hidden>
+  <h2>Downloads</h2>
+  <div id="dlList"></div>
+</section>
+
+<section id="setPanel" class="page-panel" hidden>
+  <h2>Settings</h2>
+
+  <div class="set-group">
+    <div class="set-title">Safety &amp; Parental</div>
+    <div class="cardbox">
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Adult Content Lock</b>
+          <small id="strictDesc">Blocks explicit titles and asks before 18+ streams</small>
+        </div>
+        <button class="set-switch on" id="strictBtn" role="switch" aria-checked="true" aria-label="Adult Content Lock"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Parental PIN</b>
+          <small id="pinDesc">Not set</small>
+        </div>
+        <button class="set-pill" id="pinBtn">Set PIN</button>
+      </div>
+    </div>
+  </div>
+
+
+</section>
+
+<nav id="bnav" aria-label="Main navigation">
+  <button class="nb on" data-nav="home"><i>🏠</i><span>Home</span></button>
+  <button class="nb" data-nav="downloads"><i>⬇</i><span>Downloads</span></button>
+  <button class="nb" data-nav="settings"><i>⚙</i><span>Settings</span></button>
+</nav>
 
 <section id="det"><div class="hero" id="hero"></div><div class="body" id="dbody"></div></section>
 <button class="back" id="back">←</button>
@@ -644,18 +780,29 @@ button:focus-visible,a:focus-visible,input:focus-visible{
 </div>
 </section>
 
-<div id="set"><div>
-  <b>Settings</b>
-  <small style="color:#9a9aae;display:block;margin-top:8px">Provider connections are managed automatically.</small>
-  <label>Media proxy URL (fixes streams that load but won\u2019t play) — use {url} placeholder</label>
-  <input id="u5" placeholder="https://your-worker.workers.dev/?url={url}">
-  <label>TMDB API key (optional, free — turns on the real adult-title check)</label>
-  <input id="u4" placeholder="paste your themoviedb.org API key">
-  <button class="more" id="pinBtn" style="margin:12px 0 0;width:100%"></button>
-  <button class="more" id="strictBtn" style="margin:14px 0 0;width:100%"></button>
-  <small style="color:#9a9aae;display:block;margin-top:6px">ON (default) = hides adult, romance and mature content everywhere. Turning it OFF needs your PIN if one is set.</small>
-  <button class="more" id="save" style="margin:16px 0 0;width:100%">Save &amp; reload</button>
-</div></div>
+
+
+<div id="dlModal">
+  <div class="dlbox">
+    <h3>Download Options</h3>
+    <label for="dlDub">Dub / Language</label>
+    <select id="dlDub"></select>
+    <label for="dlQual">Quality &amp; Stream</label>
+    <select id="dlQual"></select>
+    <label for="dlFmt">File Format</label>
+    <select id="dlFmt">
+      <option value="mp4">MP4 (.mp4)</option>
+      <option value="mkv">MKV (.mkv)</option>
+      <option value="ts">TS (.ts)</option>
+    </select>
+    <label for="dlSub">Subtitle</label>
+    <select id="dlSub"></select>
+    <div class="dlbtns">
+      <button id="dlCancel">Cancel</button>
+      <button id="dlGo">Download</button>
+    </div>
+  </div>
+</div>
 
 <script>
 const NUVIO_BASE="https://catalog.nuvio.tv/%7B%22language%22%3A%22en-US%22%2C%22region%22%3A%22IN%22%7D";
@@ -1272,6 +1419,7 @@ function renderDet(it,m){
     <div style="display:flex;gap:10px;margin:14px 0 4px">
       <button class="play" id="pb" style="margin:0;flex:1">${unreleasedDate?"⏳ Not Released Yet":"▶ Play"}</button>
       <button class="play" id="tb" style="margin:0;flex:1;background:#211c12;color:var(--ac2);border:1px solid var(--line)" ${trailer?"":"hidden"}>${unreleasedDate?"🎬 Play Trailer":"🎬 Watch Trailer"}</button>
+      <button class="play" id="dlb" style="margin:0;flex:0 0 50px;padding:13px 0;background:#211c12;color:var(--ac2);border:1px solid var(--line)" title="Download" ${unreleasedDate?"hidden":""}>⬇</button>
     </div>
     <div id="pnote" style="font-size:12.5px;color:var(--ac2);margin:4px 0 8px">${unreleasedDate?"Not released yet ("+esc(unreleasedDate)+")":"Checking stream availability…"}</div>
     <button class="sn" id="hideT" style="margin:8px 0">🚫 Hide this title</button>
@@ -1280,6 +1428,7 @@ function renderDet(it,m){
     ${seasons.length?`<h3>Episodes</h3><div id="sns">${seasons.map((s,i)=>`<button class="sn ${i?"":"on"}" data-i="${i}">Season ${s.n}</button>`).join("")}</div><div id="eps"></div>`:""}`;
   $("#pb").onclick=()=>seasons.length?play(D.se,D.ep):play();
   $("#tb").onclick=()=>openTrailer(D.trailer);
+  $("#dlb").onclick=()=>seasons.length?downloadEpisode(D.se,D.ep,it.image):downloadEpisode(0,0,it.image);
   $("#hideT").onclick=()=>{HIDDEN.add(String(D.id));try{localStorage.setItem("hidden1",JSON.stringify([...HIDDEN]))}catch(e){}$("#det").classList.remove("open");reset()};
   if(seasons.length){
     const selectEp=(s,ep)=>{
@@ -1597,16 +1746,108 @@ $("#ytc").onclick=()=>history.back();
 $("#back").onclick=()=>history.back();
 onpopstate=()=>{if($("#pl").classList.contains("open"))stopPl();else $("#det").classList.remove("open")};
 
-$("#sb").onclick=()=>{if(!askPin())return;$("#u4").value=TMDB;$("#u5").value=cfg.mp||"";$("#set").classList.add("open")};
-$("#set").onclick=e=>{if(e.target.id==="set")e.target.classList.remove("open")};
-$("#save").onclick=()=>{
-  TMDB=$("#u4").value.trim();cfg.mp=$("#u5").value.trim();try{localStorage.setItem("cfg2",JSON.stringify(cfg));localStorage.setItem("tmdb1",TMDB)}catch(e){}
-  $("#set").classList.remove("open");reset();
+const DLS=(()=>{try{return JSON.parse(localStorage.getItem("dls1")||"[]")}catch(e){return[]}})();
+const saveDLs=()=>{try{localStorage.setItem("dls1",JSON.stringify(DLS))}catch(e){}};
+function renderDownloads(){
+  const el=$("#dlList");
+  if(!DLS.length){el.innerHTML='<div class="msg">No downloads yet.<br><small>Open any movie or episode and tap ⬇ to download it to your device.</small></div>';return}
+  el.innerHTML=DLS.map((d,i)=>`<div class="dl-card"><img src="${esc(d.image||"")}" alt=""><div class="dl-info"><b>${esc(d.title)}</b><small>${esc(d.q?d.q+"p ":"")}${esc((d.ext||"mp4").toUpperCase())}${d.dub?" · "+esc(d.dub):""} · ${esc(d.date||"")}</small></div><div class="dl-acts"><button data-play="${i}">▶</button><button data-del="${i}">✕</button></div></div>`).join("");
+}
+$("#dlList").onclick=e=>{
+  const pi=e.target.dataset.play,di=e.target.dataset.del;
+  if(pi!=null){
+    const d=DLS[+pi];if(!d)return;
+    if(window.Android&&Android.playNative){
+      Android.playNative(JSON.stringify({title:d.title,baseTitle:d.title,path:"",movie:true,se:0,ep:0,epList:[],dubs:["Download"],dubVers:[],dub:0,startPos:0,base:cfg.base,sources:[{url:d.url,type:d.streamType||"mp4",q:d.q||720}],subs:[]}));
+    }else window.open(d.url,"_blank");
+  }else if(di!=null){
+    DLS.splice(+di,1);saveDLs();renderDownloads();
+  }
 };
-const strictLabel=()=>$("#strictBtn").textContent="🔞 Adult lock: "+(STRICT?"ON (adult content blocked)":"OFF");
+let DL_CTX=null;
+$("#dlCancel").onclick=()=>$("#dlModal").classList.remove("open");
+$("#dlModal").onclick=e=>{if(e.target.id==="dlModal")$("#dlModal").classList.remove("open")};
+async function loadDlStreamsForDub(dubIdx){
+  const v=D.vers[dubIdx];
+  $("#dlQual").innerHTML='<option value="">Loading qualities…</option>';
+  $("#dlSub").innerHTML='<option value="">Loading subtitles…</option>';
+  const r=v?await requestPlay(v,true,DL_CTX.se,DL_CTX.ep):null;
+  const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
+  DL_CTX.streams=list;
+  if(!list.length){
+    $("#dlQual").innerHTML='<option value="">No streams available for this dub</option>';
+    $("#dlSub").innerHTML='<option value="-1">None</option>';
+    return;
+  }
+  $("#dlQual").innerHTML=list.map((x,i)=>`<option value="${i}">${x.q?x.q+"p ":"Auto "}${x.t.toUpperCase()}${x.t==="mp4"?" (Direct)":""}</option>`).join("");
+  PB=v;
+  let caps=[];
+  try{caps=await getCaps(list[0])}catch(e){}
+  DL_CTX.subs=caps;
+  $("#dlSub").innerHTML='<option value="-1">None</option>'+caps.map((c,i)=>`<option value="${i}">${esc(c.lanName||c.lan||("Sub "+(i+1)))}</option>`).join("");
+}
+$("#dlDub").onchange=()=>loadDlStreamsForDub(+$("#dlDub").value);
+$("#dlGo").onclick=()=>{
+  if(!DL_CTX||!DL_CTX.streams||!DL_CTX.streams.length){alert("No stream selected.");return}
+  const qi=+$("#dlQual").value;
+  const pick=DL_CTX.streams[qi];
+  if(!pick){alert("Select a quality.");return}
+  const ext=$("#dlFmt").value||"mp4";
+  const dubName=D.vers[+$("#dlDub").value]?.lang||"Original";
+  const si=+$("#dlSub").value;
+  const subObj=(si>=0&&DL_CTX.subs)?DL_CTX.subs[si]:null;
+  const label=D.title+(DL_CTX.se?` · S${DL_CTX.se} E${DL_CTX.ep}`:"");
+  $("#dlModal").classList.remove("open");
+  if(window.Android&&Android.downloadVideo){
+    const ok=Android.downloadVideo(pick.url,label,cfg.base,ext);
+    if(!ok){alert("Couldn't start download.");return}
+    if(subObj&&subObj.url){
+      const subExt=subObj.url.includes(".vtt")?"vtt":"srt";
+      Android.downloadVideo(subObj.url,label+" ("+(subObj.lanName||subObj.lan||"sub")+")",cfg.base,subExt);
+    }
+  }
+  DLS.unshift({title:label,url:pick.url,q:pick.q,ext,streamType:pick.t,dub:dubName,sub:subObj?(subObj.lanName||subObj.lan||""):"",image:DL_CTX.posterImg||"",date:new Date().toLocaleDateString()});
+  if(DLS.length>40)DLS.length=40;
+  saveDLs();
+  alert(`Downloading "${label}.${ext}" (${pick.q||720}p, ${dubName})${subObj?" + subtitle":""} to Downloads/UHDStream.`);
+};
+async function downloadEpisode(se,ep,posterImg){
+  if(D.unreleased||D.unavailable){alert("Stream is not available to download.");return}
+  let toast=document.createElement("div");toast.textContent="Loading download options…";
+  toast.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:999px;z-index:99999;font:600 14px system-ui";
+  document.body.appendChild(toast);
+  try{
+    if(!D.vers||!D.vers.length)D.vers=await resolveProviderForTitle(D.title,D.year)||[];
+    toast.remove();
+    if(!D.vers.length){alert("No streams available to download.");return}
+    DL_CTX={se,ep,posterImg,streams:[],subs:[]};
+    $("#dlDub").innerHTML=D.vers.map((v,i)=>`<option value="${i}" ${i===(D.v||0)?"selected":""}>${esc(v.lang||"Original")}</option>`).join("");
+    $("#dlModal").classList.add("open");
+    await loadDlStreamsForDub(D.v||0);
+  }catch(e){toast.remove();alert("Couldn't load download options.")}
+}
+function switchNav(tab){
+  if(tab==="settings"&&!askPin())return;
+  document.querySelectorAll("#bnav .nb").forEach(b=>b.classList.toggle("on",b.dataset.nav===tab));
+  $("#hdr").hidden=tab!=="home";
+  document.querySelector("main").hidden=tab!=="home";
+  $("#dlPanel").hidden=tab!=="downloads";
+  $("#setPanel").hidden=tab!=="settings";
+  if(tab==="downloads")renderDownloads();
+}
+$("#bnav").onclick=e=>{const b=e.target.closest(".nb");if(b)switchNav(b.dataset.nav)};
+const strictLabel=()=>{
+  const b=$("#strictBtn");
+  b.classList.toggle("on",STRICT);
+  b.setAttribute("aria-checked",STRICT?"true":"false");
+  $("#strictDesc").textContent=STRICT?"Blocks explicit titles and asks before 18+ streams":"Off — all catalogue titles are visible";
+};
 $("#strictBtn").onclick=()=>{if(STRICT&&!askPin())return;if(STRICT&&!PIN&&!confirm("Turn OFF the adult-content lock? Adult titles will become visible. Tip: set a Parental PIN first so only you can change this."))return;STRICT=!STRICT;try{localStorage.setItem("safe2",STRICT?"1":"0")}catch(e){}strictLabel();reset()};
 strictLabel();
-const pinLabel=()=>$("#pinBtn").textContent="🔒 Parental PIN: "+(PIN?"SET (needed to open settings)":"not set");
+const pinLabel=()=>{
+  $("#pinDesc").textContent=PIN?"PIN active — required to open Settings":"Not set — anyone can change safety settings";
+  $("#pinBtn").textContent=PIN?"Change":"Set PIN";
+};
 $("#pinBtn").onclick=()=>{const n=prompt("New PIN (4+ digits). Leave empty to remove.");if(n===null)return;PIN=n.trim();try{localStorage.setItem("pin1",PIN)}catch(e){}pinLabel()};
 pinLabel();
 initCatalog();
