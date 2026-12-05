@@ -787,6 +787,13 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 <div id="dlModal">
   <div class="dlbox">
     <h3>Download Options</h3>
+    <div id="dlScopeWrap" hidden>
+      <label for="dlScope">Download</label>
+      <select id="dlScope">
+        <option value="ep">Current Episode</option>
+        <option value="season">Whole Season</option>
+      </select>
+    </div>
     <label for="dlDub">Dub / Language</label>
     <select id="dlDub"></select>
     <label for="dlQual">Quality &amp; Stream</label>
@@ -1854,38 +1861,76 @@ async function loadDlStreamsForDub(dubIdx){
 }
 $("#dlDub").onchange=()=>loadDlStreamsForDub(+$("#dlDub").value);
 
-$("#dlGo").onclick=()=>{
+$("#dlGo").onclick=async()=>{
   if(!DL_CTX||!DL_CTX.streams||!DL_CTX.streams.length){alert("No stream selected.");return}
   const qi=+$("#dlQual").value;
   const pick=DL_CTX.streams[qi];
   if(!pick){alert("Select a quality.");return}
   if(pick.t!=="mp4"){alert("Please select an MP4 stream for offline download (HLS/DASH playlists cannot be saved as a single video file).");return}
   const ext=$("#dlFmt").value||"mp4";
-  const dubName=D.vers[+$("#dlDub").value]?.lang||"Original";
+  const dubIdx=+$("#dlDub").value;
+  const ver=D.vers[dubIdx];
+  const dubName=ver?.lang||"Original";
   const si=+$("#dlSub").value;
   const subObj=(si>=0&&DL_CTX.subs)?DL_CTX.subs[si]:null;
-  const label=D.title+(DL_CTX.se?` · S${DL_CTX.se} E${DL_CTX.ep}`:"");
-  const dlId="dl_"+Date.now();
+  const subLangWant=subObj?(subObj.lan||subObj.lanName||""):"";
+  const scope=(DL_CTX.se>0&&$("#dlScope").value==="season")?"season":"ep";
   $("#dlModal").classList.remove("open");
-  if(window.Android&&Android.startDownload){
+
+  if(!(window.Android&&Android.startDownload)){
+    alert("Native download is only available in the Android app.");
+    return;
+  }
+
+  if(scope==="ep"){
+    const label=D.title+(DL_CTX.se?` · S${DL_CTX.se} E${DL_CTX.ep}`:"");
     Android.startDownload(
-      dlId,
-      pick.url,
-      label,
-      D.title,
-      ext,
-      cfg.base,
-      subObj?subObj.url:"",
-      subObj?(subObj.lanName||subObj.lan||"sub"):"",
-      DL_CTX.posterImg||"",
-      pick.q||720,
-      dubName
+      "dl_"+Date.now(),pick.url,label,D.title,ext,cfg.base,
+      subObj?subObj.url:"",subObj?(subObj.lanName||subObj.lan||"sub"):"",
+      DL_CTX.posterImg||"",pick.q||720,dubName
     );
     if($("#det").classList.contains("open"))history.back();
     setTimeout(()=>switchNav("downloads"),150);
-  }else{
-    alert("Native download is only available in the Android app.");
+    return;
   }
+
+  // Whole Season download
+  const seasonObj=(D.seasons||[]).find(s=>s.n===DL_CTX.se);
+  const eps=seasonObj?seasonObj.eps:[];
+  if(!eps.length){alert("No episodes found for this season.");return}
+  const targetQ=pick.q||720;
+  let toast=document.createElement("div");toast.textContent=`Queueing Season ${DL_CTX.se} (${eps.length} episodes)…`;
+  toast.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:999px;z-index:99999;font:600 14px system-ui";
+  document.body.appendChild(toast);
+
+  let queued=0;
+  for(const eItem of eps){
+    try{
+      const r=await requestPlay(ver,true,DL_CTX.se,eItem.episode);
+      const mp4s=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).filter(x=>x.t==="mp4").sort((a,b)=>Math.abs((a.q||0)-targetQ)-Math.abs((b.q||0)-targetQ)||(b.q-a.q));
+      if(!mp4s.length)continue;
+      const chosen=mp4s[0];
+      let epSubUrl="",epSubLang="";
+      if(subLangWant){
+        try{
+          PB=ver;
+          const caps=await getCaps(chosen);
+          const match=caps.find(c=>(c.lan||c.lanName||"").toLowerCase()===subLangWant.toLowerCase())||caps[0];
+          if(match){epSubUrl=match.url;epSubLang=match.lanName||match.lan||"sub"}
+        }catch(_){}
+      }
+      const label=`${D.title} · S${DL_CTX.se} E${eItem.episode}`;
+      Android.startDownload(
+        "dl_"+Date.now()+"_"+eItem.episode,chosen.url,label,D.title,ext,cfg.base,
+        epSubUrl,epSubLang,DL_CTX.posterImg||"",chosen.q||targetQ,dubName
+      );
+      queued++;
+    }catch(_){}
+  }
+  toast.remove();
+  if(!queued){alert("Couldn't find downloadable MP4 streams for this season.");return}
+  if($("#det").classList.contains("open"))history.back();
+  setTimeout(()=>switchNav("downloads"),150);
 };
 
 async function downloadEpisode(se,ep,posterImg){
@@ -1898,6 +1943,15 @@ async function downloadEpisode(se,ep,posterImg){
     toast.remove();
     if(!D.vers.length){alert("No streams available to download.");return}
     DL_CTX={se,ep,posterImg,streams:[],subs:[]};
+    const seasonObj=se>0?(D.seasons||[]).find(s=>s.n===se):null;
+    if(seasonObj&&seasonObj.eps.length>1){
+      $("#dlScopeWrap").hidden=false;
+      $("#dlScope").options[0].textContent=`Current Episode (S${se} E${ep})`;
+      $("#dlScope").options[1].textContent=`Whole Season ${se} (${seasonObj.eps.length} episodes)`;
+      $("#dlScope").value="ep";
+    }else{
+      $("#dlScopeWrap").hidden=true;
+    }
     $("#dlDub").innerHTML=D.vers.map((v,i)=>`<option value="${i}" ${i===(D.v||0)?"selected":""}>${esc(v.lang||"Original")}</option>`).join("");
     $("#dlModal").classList.add("open");
     await loadDlStreamsForDub(D.v||0);

@@ -237,6 +237,7 @@ class MainActivity : AppCompatActivity() {
             dlTasks[id] = task
             dlSaveAll()
             updateDlNotification(task)
+            syncForegroundService()
             dlRunTask(task)
         }
 
@@ -249,6 +250,7 @@ class MainActivity : AppCompatActivity() {
                 it.speedBps = 0L
                 dlSaveAll()
                 updateDlNotification(it)
+                syncForegroundService()
             }
         }
 
@@ -261,6 +263,7 @@ class MainActivity : AppCompatActivity() {
                     it.status = "downloading"
                     dlSaveAll()
                     updateDlNotification(it)
+                    syncForegroundService()
                     dlRunTask(it)
                 }
             }
@@ -274,6 +277,7 @@ class MainActivity : AppCompatActivity() {
             dlSaveAll()
             if (task != null) {
                 cancelDlNotification(task.id)
+                syncForegroundService()
                 thread {
                     try {
                         if (task.filePath.startsWith("content://")) {
@@ -408,6 +412,20 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {
             return null
         }
+    }
+
+    private fun syncForegroundService() {
+        try {
+            val anyActive = dlTasks.values.any { it.status == "downloading" }
+            val svc = Intent(this, DownloadService::class.java)
+            if (anyActive) {
+                val activeCount = dlTasks.values.count { it.status == "downloading" }
+                svc.putExtra("text", "Downloading $activeCount file${if (activeCount > 1) "s" else ""} in background…")
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc) else startService(svc)
+            } else {
+                stopService(svc)
+            }
+        } catch (_: Exception) {}
     }
 
     private fun fmtNotifBytes(b: Long): String {
@@ -563,6 +581,7 @@ class MainActivity : AppCompatActivity() {
                 if (task.totalBytes <= 0L) task.totalBytes = task.bytesDone
                 dlSaveAll()
                 updateDlNotification(task)
+                syncForegroundService()
 
                 val vidMime = when (task.ext) {
                     "mkv" -> "video/x-matroska"
@@ -595,8 +614,39 @@ class MainActivity : AppCompatActivity() {
                     task.speedBps = 0L
                     dlSaveAll()
                     updateDlNotification(task)
+                    syncForegroundService()
                 }
             }
         }
+    }
+}
+
+class DownloadService : android.app.Service() {
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val chId = "uhd_dl"
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            val nm = getSystemService(android.content.Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (nm.getNotificationChannel(chId) == null) {
+                nm.createNotificationChannel(
+                    android.app.NotificationChannel(chId, "Downloads", android.app.NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+        }
+        val text = intent?.getStringExtra("text") ?: "Downloading in background…"
+        val notif = androidx.core.app.NotificationCompat.Builder(this, chId)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("UHD Stream")
+            .setContentText(text)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            startForeground(1001, notif, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            startForeground(1001, notif)
+        }
+        return START_STICKY
     }
 }
