@@ -136,5 +136,26 @@ class MainActivity : AppCompatActivity() {
                 dlg.show()
             }
         }
+
+        @JavascriptInterface
+        fun downloadVideo(url: String, title: String, base: String): Boolean {
+            return try {
+                val safeName = title.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "video" }.take(60)
+                val req = android.app.DownloadManager.Request(android.net.Uri.parse(url)).apply {
+                    setTitle(title)
+                    setDescription("Downloading with UHD Stream")
+                    addRequestHeader("User-Agent", UA)
+                    addRequestHeader("Referer", "$base/")
+                    addRequestHeader("Origin", base)
+                    setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(android.os.Environment.DIRECTORY_DOWNLOADS, "UHDStream/$safeName.mp4")
+                }
+                val dm = getSystemService(android.content.Context.DOWNLOAD_SERVICE) as android.app.DownloadManager
+                dm.enqueue(req)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
     }
 }
