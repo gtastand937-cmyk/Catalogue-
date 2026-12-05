@@ -68,8 +68,10 @@ class MainActivity : AppCompatActivity() {
                     c.instanceFollowRedirects = true
                     c.setRequestProperty("User-Agent", UA)
                     c.setRequestProperty("Accept", "application/json, text/html")
-                    c.setRequestProperty("Cookie", "token=")
-                    c.setRequestProperty("Referer", "https://officialmoviebox.com/")
+                    if (url.contains("officialmoviebox.com")) {
+                        c.setRequestProperty("Cookie", "token=")
+                        c.setRequestProperty("Referer", "https://officialmoviebox.com/")
+                    }
                     val h = JSONObject(headersJson)
                     h.keys().forEach { k -> c.setRequestProperty(k, h.getString(k)) }
                     status = c.responseCode
