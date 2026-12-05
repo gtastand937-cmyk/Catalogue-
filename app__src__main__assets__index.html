@@ -771,6 +771,18 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
         </div>
         <button class="set-switch on" id="provWebBtn" role="switch" aria-checked="true" aria-label="Moviebox web"></button>
       </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Showbox</b>
+          <small>Showbox / FebBox direct stream provider</small>
+        </div>
+        <button class="set-switch on" id="provShowboxBtn" role="switch" aria-checked="true" aria-label="Showbox"></button>
+      </div>
+      <div class="set-field">
+        <label for="sbCookieInp">Showbox / FebBox Cookie (Optional)</label>
+        <span class="set-hint">Paste FebBox "ui" cookie if free daily bandwidth is reached</span>
+        <input id="sbCookieInp" type="password" placeholder="eyJ... (optional)">
+      </div>
     </div>
   </div>
 
@@ -961,8 +973,15 @@ function findDetail(v,seen=new Set()){
 // Tier 1 (EXPLICIT_BLOCK): sex, nudity, hot, kiss, erotic, porn -> permanently hidden from catalogue & search.
 // Tier 2 (MATURE_RATING): normal 18+ / R / TV-MA / Horror titles -> kept visible, asks confirmation before playing.
 let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){}
-let PROV_CASTLE=true,PROV_MOBILE=true,PROV_WEB=true;
-try{PROV_CASTLE=localStorage.getItem("prov_castle")!=="0";PROV_MOBILE=localStorage.getItem("prov_mobile")!=="0";PROV_WEB=localStorage.getItem("prov_web")!=="0"}catch(e){}
+let PROV_CASTLE=true,PROV_MOBILE=true,PROV_WEB=true,PROV_SHOWBOX=true;
+let SB_COOKIE="";
+try{
+  PROV_CASTLE=localStorage.getItem("prov_castle")!=="0";
+  PROV_MOBILE=localStorage.getItem("prov_mobile")!=="0";
+  PROV_WEB=localStorage.getItem("prov_web")!=="0";
+  PROV_SHOWBOX=localStorage.getItem("prov_showbox")!=="0";
+  SB_COOKIE=localStorage.getItem("sb_cookie")||"";
+}catch(e){}
 const EXPLICIT_GENRE=/\b(erotic|erotica|adult|sexploitation|softcore|hentai|ecchi|nudity|porn)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
@@ -1785,7 +1804,8 @@ async function workerFetch(url,postBody){
 
 let LAST_MOB_ERR="",LAST_WEB_ERR="";
 const mobErr=m=>{if(!LAST_MOB_ERR.includes(m))LAST_MOB_ERR=(LAST_MOB_ERR?LAST_MOB_ERR+" | ":"")+m;if(LAST_MOB_ERR.length>300)LAST_MOB_ERR=LAST_MOB_ERR.slice(0,300)+"…"};
-const provWhy=()=>{const w=[LAST_CASTLE_ERR,LAST_MOB_ERR,LAST_WEB_ERR].filter(Boolean).join(" | ");return w?" ("+w+")":""};
+let LAST_SB_ERR="";
+const provWhy=()=>{const w=[LAST_CASTLE_ERR,LAST_MOB_ERR,LAST_WEB_ERR,LAST_SB_ERR].filter(Boolean).join(" | ");return w?" ("+w+")":""};
 async function resolveMobileBffProvider(title,year){
   LAST_MOB_ERR="";LAST_WEB_ERR="";
   const W="https://worker.zendax.me/api/moviebox?url=";
@@ -1835,17 +1855,53 @@ async function resolveMobileBffProvider(title,year){
   }));
 }
 
+// ---- Showbox / FebBox streaming provider ----
+const SHOWBOX_BRIDGE="https://showbox.codiv.dpdns.org";
+async function resolveShowboxProvider(title,year){
+  LAST_SB_ERR="";
+  try{
+    const isTv=(D?.type==="series");
+    const typePath=isTv?"tv":"movie";
+    const searchUrl=`${SHOWBOX_BRIDGE}/api/search/${typePath}?title=${encodeURIComponent(title)}&page=1&pagelimit=20`;
+    const j=JSON.parse(await getFast(searchUrl,8000));
+    const list=Array.isArray(j?.data)?j.data:(Array.isArray(j)?j:[]);
+    const cands=list.filter(x=>(x?.id)&&(x?.title)&&isStrictTitleMatch(x.title,String(x.year||x.release_date||"").slice(0,4),title,year));
+    if(!cands.length){LAST_SB_ERR="Showbox: 0 matching results";return []}
+    const target=nrm(title);
+    cands.sort((a,b)=>{
+      const ay=String(a.year||a.release_date||"").slice(0,4),by=String(b.year||b.release_date||"").slice(0,4);
+      return ((nrm(b.title)===target?100:0)+(year&&by===year?15:0))-((nrm(a.title)===target?100:0)+(year&&ay===year?15:0));
+    });
+    const best=cands[0];
+    const boxType=best.box_type||(isTv?2:1);
+    const febRes=JSON.parse(await getFast(`${SHOWBOX_BRIDGE}/api/febbox/id?id=${encodeURIComponent(best.id)}&type=${boxType}`,8000));
+    const shareKey=febRes?.shareKey||febRes?.data?.shareKey||febRes?.febBoxId||"";
+    if(!shareKey){LAST_SB_ERR="Showbox: no FebBox share key";return []}
+    return [{
+      provider:"showbox",
+      lang:"Original (Showbox)",
+      subjectId:String(shareKey),
+      detailPath:String(best.id),
+      boxType:Number(boxType)
+    }];
+  }catch(e){
+    LAST_SB_ERR="Showbox: "+(e?.message||"failed");
+    return [];
+  }
+}
+
 async function resolveOneTitle(qTitle,year){
-  const [castleVers,webVers,mobVers]=await Promise.all([
+  const [castleVers,webVers,mobVers,sbVers]=await Promise.all([
     PROV_CASTLE?resolveCastleProvider(qTitle,year):Promise.resolve([]),
     PROV_WEB?resolveWebProvider(qTitle,year):Promise.resolve([]),
-    PROV_MOBILE?resolveMobileBffProvider(qTitle,year):Promise.resolve([])
+    PROV_MOBILE?resolveMobileBffProvider(qTitle,year):Promise.resolve([]),
+    PROV_SHOWBOX?resolveShowboxProvider(qTitle,year):Promise.resolve([])
   ]);
-  return [...castleVers,...webVers,...mobVers];
+  return [...castleVers,...webVers,...mobVers,...sbVers];
 }
 
 async function resolveProviderForTitle(title,year){
-  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_CASTLE?1:0)+(PROV_WEB?1:0)+(PROV_MOBILE?1:0);
+  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_CASTLE?1:0)+(PROV_WEB?1:0)+(PROV_MOBILE?1:0)+(PROV_SHOWBOX?1:0);
   if(D._provCache&&D._provCache[key])return D._provCache[key];
   const queries=[title,...(Array.isArray(D?.altTitles)?D.altTitles:[])].filter((t,i,arr)=>t&&arr.findIndex(x=>nrm(x)===nrm(t))===i);
   let vers=[];
@@ -1861,6 +1917,44 @@ async function resolveProviderForTitle(title,year){
 
 async function requestPlay(v,withEpisode,se,ep){
   if(!v?.subjectId)return null;
+  if(v.provider==="showbox"){
+    try{
+      const hdr=SB_COOKIE?{Cookie:`ui=${SB_COOKIE}`}:{};
+      const rootRes=JSON.parse(await getFast(`${SHOWBOX_BRIDGE}/api/febbox/files/${encodeURIComponent(v.subjectId)}`,10000,hdr));
+      let files=Array.isArray(rootRes?.data)?rootRes.data:(Array.isArray(rootRes)?rootRes:[]);
+      let targetFile=null;
+      if(se>0){
+        const seRe=new RegExp(`(?:season\\s*0*${se}\\b|\\bs0*${se}\\b)`,"i");
+        const seasonDir=files.find(f=>f.is_dir&&seRe.test(f.file_name||f.name||""))||files.filter(f=>f.is_dir)[se-1];
+        if(seasonDir?.fid){
+          const epRes=JSON.parse(await getFast(`${SHOWBOX_BRIDGE}/api/febbox/files/${encodeURIComponent(v.subjectId)}?parent_id=${encodeURIComponent(seasonDir.fid)}`,10000,hdr));
+          const epFiles=Array.isArray(epRes?.data)?epRes.data:(Array.isArray(epRes)?epRes:[]);
+          const epRe=new RegExp(`(?:s0*${se}e0*${ep}\\b|\\be0*${ep}\\b|\\bepisode\\s*0*${ep}\\b|[^0-9]0*${ep}[^0-9])`,"i");
+          targetFile=epFiles.find(f=>!f.is_dir&&epRe.test(f.file_name||f.name||""))||epFiles.filter(f=>!f.is_dir)[ep-1];
+        }
+      }else{
+        targetFile=files.find(f=>!f.is_dir&&/\.(mp4|mkv|m3u8)$/i.test(f.file_name||f.name||""))||files.find(f=>!f.is_dir);
+      }
+      if(!targetFile?.fid){LAST_SB_ERR="Showbox: file not found";return null}
+      const linkRes=JSON.parse(await getFast(`${SHOWBOX_BRIDGE}/api/febbox/links/${encodeURIComponent(v.subjectId)}/${encodeURIComponent(targetFile.fid)}`,10000,hdr));
+      const rawLinks=Array.isArray(linkRes?.data)?linkRes.data:(Array.isArray(linkRes?.links)?linkRes.links:(Array.isArray(linkRes)?linkRes:[]));
+      const streams=rawLinks.filter(x=>x?.url||x?.link).map(x=>{
+        const u=x.url||x.link;
+        const qNum=parseInt(String(x.quality||x.resolution||"").replace(/\D/g,""))||(/4k|2160/i.test(u)?2160:/1080/i.test(u)?1080:/720/i.test(u)?720:480);
+        return {
+          url:u,
+          format:/\.m3u8(\?|#|$)/i.test(u)?"M3U8":"MP4",
+          resolutions:String(qNum),
+          size:Number(x.size||0)
+        };
+      });
+      if(!streams.length)LAST_SB_ERR="Showbox: 0 playable links";
+      return streams.length?{code:0,data:{hasResource:true,streams}}:null;
+    }catch(e){
+      LAST_SB_ERR="Showbox: "+(e?.message||"failed");
+      return null;
+    }
+  }
   if(v.provider==="castle"){
     try{
       const targetMovieId=(se>0&&v.seasonMap&&v.seasonMap[String(se)])?v.seasonMap[String(se)]:v.subjectId;
@@ -1978,12 +2072,12 @@ async function play(se,ep){
     const v=D.vers[D.v||0];PB=v;
     let r=await requestPlay(v,true,se,ep);
     if(!good(r)&&v?.fallbackSubjectId){
-      r=await requestPlay({subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,se,ep);
+      r=await requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,se,ep);
     }
     if(!good(r)&&D.vers[0]!==v){
       r=await requestPlay(D.vers[0],true,se,ep);
       if(!good(r)&&D.vers[0]?.fallbackSubjectId)
-        r=await requestPlay({subjectId:D.vers[0].fallbackSubjectId,detailPath:D.vers[0].fallbackDetailPath||D.vers[0].detailPath},true,se,ep);
+        r=await requestPlay({provider:D.vers[0].provider,subjectId:D.vers[0].fallbackSubjectId,detailPath:D.vers[0].fallbackDetailPath||D.vers[0].detailPath},true,se,ep);
     }
     if(!good(r)){
       r=await requestPlay(v,false,se,ep);
@@ -2185,7 +2279,10 @@ async function loadDlStreamsForDub(dubIdx){
   const v=D.vers[dubIdx];
   $("#dlQual").innerHTML='<option value="">Loading qualities &amp; sizes…</option>';
   $("#dlSub").innerHTML='<option value="">Loading subtitles…</option>';
-  const r=v?await requestPlay(v,true,DL_CTX.se,DL_CTX.ep):null;
+  let r=v?await requestPlay(v,true,DL_CTX.se,DL_CTX.ep):null;
+  if(!good(r)&&v?.fallbackSubjectId){
+    r=await requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,DL_CTX.se,DL_CTX.ep);
+  }
   const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x),sz:Number(x.size||0)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
   DL_CTX.streams=list;
   if(!list.length){
@@ -2344,26 +2441,41 @@ if(maxDlSel){
   };
 }
 const provSync=()=>{
-  const cb=$("#provCastleBtn"),mb=$("#provMobileBtn"),wb=$("#provWebBtn");
+  const cb=$("#provCastleBtn"),mb=$("#provMobileBtn"),wb=$("#provWebBtn"),sb=$("#provShowboxBtn");
   if(cb){cb.classList.toggle("on",PROV_CASTLE);cb.setAttribute("aria-checked",PROV_CASTLE?"true":"false")}
   if(mb){mb.classList.toggle("on",PROV_MOBILE);mb.setAttribute("aria-checked",PROV_MOBILE?"true":"false")}
   if(wb){wb.classList.toggle("on",PROV_WEB);wb.setAttribute("aria-checked",PROV_WEB?"true":"false")}
+  if(sb){sb.classList.toggle("on",PROV_SHOWBOX);sb.setAttribute("aria-checked",PROV_SHOWBOX?"true":"false")}
 };
 if($("#provCastleBtn"))$("#provCastleBtn").onclick=()=>{
-  if(PROV_CASTLE&&!PROV_MOBILE&&!PROV_WEB){alert("Keep at least one streaming provider enabled.");return}
+  if(PROV_CASTLE&&!PROV_MOBILE&&!PROV_WEB&&!PROV_SHOWBOX){alert("Keep at least one streaming provider enabled.");return}
   PROV_CASTLE=!PROV_CASTLE;try{localStorage.setItem("prov_castle",PROV_CASTLE?"1":"0")}catch(e){}
   if(window.D)D._provCache={};provSync();
 };
 if($("#provMobileBtn"))$("#provMobileBtn").onclick=()=>{
-  if(PROV_MOBILE&&!PROV_CASTLE&&!PROV_WEB){alert("Keep at least one streaming provider enabled.");return}
+  if(PROV_MOBILE&&!PROV_CASTLE&&!PROV_WEB&&!PROV_SHOWBOX){alert("Keep at least one streaming provider enabled.");return}
   PROV_MOBILE=!PROV_MOBILE;try{localStorage.setItem("prov_mobile",PROV_MOBILE?"1":"0")}catch(e){}
   if(window.D)D._provCache={};provSync();
 };
 if($("#provWebBtn"))$("#provWebBtn").onclick=()=>{
-  if(PROV_WEB&&!PROV_CASTLE&&!PROV_MOBILE){alert("Keep at least one streaming provider enabled.");return}
+  if(PROV_WEB&&!PROV_CASTLE&&!PROV_MOBILE&&!PROV_SHOWBOX){alert("Keep at least one streaming provider enabled.");return}
   PROV_WEB=!PROV_WEB;try{localStorage.setItem("prov_web",PROV_WEB?"1":"0")}catch(e){}
   if(window.D)D._provCache={};provSync();
 };
+if($("#provShowboxBtn"))$("#provShowboxBtn").onclick=()=>{
+  if(PROV_SHOWBOX&&!PROV_CASTLE&&!PROV_MOBILE&&!PROV_WEB){alert("Keep at least one streaming provider enabled.");return}
+  PROV_SHOWBOX=!PROV_SHOWBOX;try{localStorage.setItem("prov_showbox",PROV_SHOWBOX?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+const sbCookieInp=$("#sbCookieInp");
+if(sbCookieInp){
+  sbCookieInp.value=SB_COOKIE;
+  sbCookieInp.onchange=()=>{
+    SB_COOKIE=sbCookieInp.value.trim();
+    try{localStorage.setItem("sb_cookie",SB_COOKIE)}catch(e){}
+    if(window.D)D._provCache={};
+  };
+}
 provSync();
 initCatalog();
 
@@ -2413,6 +2525,7 @@ if("mediaSession" in navigator){const ms=navigator.mediaSession;ms.setActionHand
 
 // ---- subtitles list ----
 async function getCaps(x){
+  if(!PB||PB.provider!=="web"||!x||!x.id||!x.format||!PB.subjectId||!PB.detailPath)return [];
   const p=new URLSearchParams({format:x.format,id:x.id,subjectId:PB.subjectId,detailPath:PB.detailPath});
   const j=JSON.parse(await get(cfg.base+"/wefeed-h5api-bff/subject/caption?"+p,API_HEADERS));
   return((j.data&&j.data.captions)||[]).filter(c=>c.url).slice(0,25);

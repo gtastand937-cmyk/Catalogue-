@@ -108,6 +108,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun variantHeaders(v: Int): Map<String, String> = when (v) {
         0 -> mapOf("Referer" to "$base/", "Origin" to base)
         1 -> mapOf("Referer" to "$base/")
+        2 -> mapOf("Referer" to "https://www.febbox.com/", "Origin" to "https://www.febbox.com")
         else -> emptyMap()
     }
 
@@ -470,7 +471,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun switchDubInPlace(which: Int) {
         if (switchingDub) return
         val ver = dubVers.getOrNull(which)
-        if (ver == null || ver.subjectId.isEmpty() || ver.provider == "castle") {
+        if (ver == null || ver.subjectId.isEmpty() || ver.provider == "castle" || ver.provider == "showbox") {
             // Fallback to legacy return if dubVers weren't provided
             setResult(RESULT_OK, Intent()
                 .putExtra("dub", which)
@@ -557,7 +558,7 @@ class PlayerActivity : AppCompatActivity() {
         val idx = episodesList.indexOfFirst { it.first == seasonNum && it.second == episodeNum }
         if (idx < 0 || idx >= episodesList.size - 1) return
         val (nextSe, nextEp) = episodesList[idx + 1]
-        val ver = dubVers.getOrNull(dubIdx)
+        val ver = dubVers.getOrNull(dubIdx) ?: dubVers.firstOrNull()
         val subjId = ver?.subjectId ?: ""
         val dp = ver?.detailPath?.ifEmpty { detailPath } ?: detailPath
         if (subjId.isEmpty() || dp.isEmpty()) {
@@ -748,7 +749,7 @@ class PlayerActivity : AppCompatActivity() {
                         // Still failing or 429 → next quality
                         decoderIssue || httpCode == 429 ->
                             nextQuality(at, "This quality isn't supported. Trying a lower one…")
-                        (httpCode == 401 || httpCode == 403) && vi < 2 -> {
+                        (httpCode == 401 || httpCode == 403) && vi < 3 -> {
                             vi++; load(at)
                         }
                         else -> nextQuality(at, "Couldn't load this stream. Trying another…")
