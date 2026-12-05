@@ -729,6 +729,25 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
   <h2>Settings</h2>
 
   <div class="set-group">
+    <div class="set-title">Downloads</div>
+    <div class="cardbox">
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Simultaneous Downloads</b>
+          <small>How many files download at once (rest stay queued)</small>
+        </div>
+        <select id="maxDlSel" style="width:auto;min-width:110px;padding:8px 10px;border-radius:10px;background:#0a0907;color:var(--ac2);border:1px solid var(--line);font-size:12.5px;font-weight:700">
+          <option value="1">1 at a time</option>
+          <option value="2">2 at a time</option>
+          <option value="3">3 at a time</option>
+          <option value="4">4 at a time</option>
+          <option value="5">5 at a time</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="set-group">
     <div class="set-title">Safety &amp; Parental</div>
     <div class="cardbox">
       <div class="set-row">
@@ -1795,8 +1814,8 @@ function renderDownloads(){
     const pct=d.totalBytes>0?Math.min(100,Math.round((d.bytesDone*100)/d.totalBytes)):(d.status==="completed"?100:0);
     const szTxt=d.totalBytes>0?`${fmtBytes(d.bytesDone)} / ${fmtBytes(d.totalBytes)}`:fmtBytes(d.bytesDone);
     const spTxt=d.status==="downloading"&&d.speedBps>0?" · "+fmtSpeed(d.speedBps):"";
-    const stTxt=d.status==="completed"?"Completed":d.status==="paused"?"Paused":d.status==="error"?"Failed":"Downloading";
-    const toggleBtn=d.status==="completed"?"":(d.status==="downloading"?`<button data-pause="${esc(d.id)}">⏸</button>`:`<button data-resume="${esc(d.id)}">▶ Resume</button>`);
+    const stTxt=d.status==="completed"?"Completed":d.status==="paused"?"Paused":d.status==="queued"?"Queued":d.status==="error"?"Failed":"Downloading";
+    const toggleBtn=d.status==="completed"?"":((d.status==="downloading"||d.status==="queued")?`<button data-pause="${esc(d.id)}">⏸</button>`:`<button data-resume="${esc(d.id)}">▶ Resume</button>`);
     const playBtn=d.status==="completed"?`<button data-play="${esc(d.id)}" data-path="${esc(d.filePath)}" data-title="${esc(d.title)}" data-q="${d.quality||720}">▶ Play</button>`:"";
     return `<div class="dl-card">
       <img src="${esc(d.poster||"")}" alt="">
@@ -1982,6 +2001,16 @@ const pinLabel=()=>{
 };
 $("#pinBtn").onclick=()=>{const n=prompt("New PIN (4+ digits). Leave empty to remove.");if(n===null)return;PIN=n.trim();try{localStorage.setItem("pin1",PIN)}catch(e){}pinLabel()};
 pinLabel();
+const maxDlSel=$("#maxDlSel");
+if(maxDlSel){
+  const curMax=(window.Android&&Android.getMaxConcurrentDownloads)?Android.getMaxConcurrentDownloads():+(localStorage.getItem("maxdl1")||1);
+  maxDlSel.value=String(curMax);
+  maxDlSel.onchange=()=>{
+    const n=+maxDlSel.value||1;
+    try{localStorage.setItem("maxdl1",String(n))}catch(e){}
+    if(window.Android&&Android.setMaxConcurrentDownloads)Android.setMaxConcurrentDownloads(n);
+  };
+}
 initCatalog();
 
 // ---- premium player controller ----

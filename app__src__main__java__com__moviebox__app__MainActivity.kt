@@ -231,14 +231,13 @@ class MainActivity : AppCompatActivity() {
                 bytesDone = if (outFile.exists()) outFile.length() else 0L,
                 totalBytes = -1L,
                 speedBps = 0L,
-                status = "downloading",
+                status = "queued",
                 date = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).format(java.util.Date())
             )
+            dlPaused.remove(id)
             dlTasks[id] = task
             dlSaveAll()
-            updateDlNotification(task)
-            syncForegroundService()
-            dlRunTask(task)
+            dlPumpQueue()
         }
 
         @JavascriptInterface
@@ -250,7 +249,7 @@ class MainActivity : AppCompatActivity() {
                 it.speedBps = 0L
                 dlSaveAll()
                 updateDlNotification(it)
-                syncForegroundService()
+                dlPumpQueue()
             }
         }
 
@@ -260,11 +259,9 @@ class MainActivity : AppCompatActivity() {
             dlPaused.remove(id)
             dlTasks[id]?.let {
                 if (it.status != "completed") {
-                    it.status = "downloading"
+                    it.status = "queued"
                     dlSaveAll()
-                    updateDlNotification(it)
-                    syncForegroundService()
-                    dlRunTask(it)
+                    dlPumpQueue()
                 }
             }
         }
@@ -294,6 +291,18 @@ class MainActivity : AppCompatActivity() {
                     } catch (_: Exception) {}
                 }
             }
+        }
+
+        @JavascriptInterface
+        fun setMaxConcurrentDownloads(n: Int) {
+            val clamped = n.coerceIn(1, 5)
+            getSharedPreferences("uhd_dls", MODE_PRIVATE).edit().putInt("max_concurrent", clamped).apply()
+            dlPumpQueue()
+        }
+
+        @JavascriptInterface
+        fun getMaxConcurrentDownloads(): Int {
+            return getSharedPreferences("uhd_dls", MODE_PRIVATE).getInt("max_concurrent", 1).coerceIn(1, 5)
         }
 
         @JavascriptInterface
@@ -414,13 +423,37 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val dlQueueLock = Any()
+
+    private fun dlPumpQueue() {
+        synchronized(dlQueueLock) {
+            val maxC = getSharedPreferences("uhd_dls", MODE_PRIVATE).getInt("max_concurrent", 1).coerceIn(1, 5)
+            var active = dlTasks.values.count { it.status == "downloading" }
+            val queued = dlTasks.values.filter { it.status == "queued" }.sortedBy { it.createdAt }
+            for (t in queued) {
+                if (active >= maxC) break
+                t.status = "downloading"
+                dlPaused.remove(t.id)
+                active++
+                dlSaveAll()
+                updateDlNotification(t)
+                dlRunTask(t)
+            }
+            syncForegroundService()
+        }
+    }
+
     private fun syncForegroundService() {
         try {
-            val anyActive = dlTasks.values.any { it.status == "downloading" }
+            val activeCount = dlTasks.values.count { it.status == "downloading" }
+            val queuedCount = dlTasks.values.count { it.status == "queued" }
             val svc = Intent(this, DownloadService::class.java)
-            if (anyActive) {
-                val activeCount = dlTasks.values.count { it.status == "downloading" }
-                svc.putExtra("text", "Downloading $activeCount file${if (activeCount > 1) "s" else ""} in background…")
+            if (activeCount > 0 || queuedCount > 0) {
+                val msg = buildString {
+                    append("Downloading $activeCount")
+                    if (queuedCount > 0) append(" • $queuedCount queued")
+                }
+                svc.putExtra("text", msg)
                 if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(svc) else startService(svc)
             } else {
                 stopService(svc)
@@ -556,6 +589,8 @@ class MainActivity : AppCompatActivity() {
                                 task.status = "paused"
                                 task.speedBps = 0L
                                 dlSaveAll()
+                                updateDlNotification(task)
+                                dlPumpQueue()
                                 return@thread
                             }
                             val n = inp.read(buf)
@@ -581,7 +616,7 @@ class MainActivity : AppCompatActivity() {
                 if (task.totalBytes <= 0L) task.totalBytes = task.bytesDone
                 dlSaveAll()
                 updateDlNotification(task)
-                syncForegroundService()
+                dlPumpQueue()
 
                 val vidMime = when (task.ext) {
                     "mkv" -> "video/x-matroska"
