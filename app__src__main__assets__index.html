@@ -1541,7 +1541,7 @@ function renderDet(it,m){
         if(D.id!==curDetId)return;
         if(!vers||!vers.length){
           D.unavailable=true;
-          $("#pnote").textContent="Stream not available on provider for this title.";
+          $("#pnote").textContent="Stream not available on provider."+(LAST_MOB_ERR?" ("+LAST_MOB_ERR+")":"");
           $("#pb").textContent="Not Available";
           return;
         }
@@ -1550,7 +1550,7 @@ function renderDet(it,m){
         if(D.id!==curDetId)return;
         if(!good(r)){
           D.unavailable=true;
-          $("#pnote").textContent="Stream not available on provider for this title.";
+          $("#pnote").textContent="Stream not available on provider."+(LAST_MOB_ERR?" ("+LAST_MOB_ERR+")":"");
           $("#pb").textContent="Not Available";
         }else{
           $("#pnote").textContent="";
@@ -1632,7 +1632,7 @@ async function resolveWebProvider(title,year){
       };
     });
     return vers.length?vers:[{provider:"web",lang:"Original",subjectId:m.subjectId,detailPath:dp}];
-  }catch(_){return []}
+  }catch(e){LAST_MOB_ERR="MovieBox error: "+(e?.message||"failed");return []}
 }
 
 async function workerFetch(url,postBody){
@@ -1648,7 +1648,9 @@ async function workerFetch(url,postBody){
   return postBody?await postFast(url,postBody,12000):await getFast(url,12000);
 }
 
+let LAST_MOB_ERR="";
 async function resolveMobileBffProvider(title,year){
+  LAST_MOB_ERR="";
   try{
     const searchUrl="https://worker.zendax.me/api/moviebox?url="+encodeURIComponent("/wefeed-mobile-bff/subject-api/search/v2")+"&method=POST";
     const tabWant=(D?.type==="series")?"TV":"Movie";
@@ -1660,8 +1662,9 @@ async function resolveMobileBffProvider(title,year){
       j=JSON.parse(raw);
       list=(j?.data?.results||[]).flatMap(r=>r?.subjects||[]);
     }
+    if(!list.length){LAST_MOB_ERR="MovieBox search returned 0 items (code="+(j?.code??"?")+")";return []}
     const cands=list.filter(s=>s?.subjectId&&s?.title&&isStrictTitleMatch(s.title,String(s.releaseDate||"").slice(0,4),title,year));
-    if(!cands.length)return [];
+    if(!cands.length){LAST_MOB_ERR="MovieBox found "+list.length+" items, none matched title/year";return []}
     const target=nrm(title);
     cands.sort((a,b)=>{
       const ay=String(a.releaseDate||"").slice(0,4),by=String(b.releaseDate||"").slice(0,4);
