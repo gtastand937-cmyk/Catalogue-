@@ -2118,15 +2118,32 @@ async function resolve4kHdHubProvider(title,year){
 }
 
 async function resolveOneTitle(qTitle,year){
-  const [castleVers,webVers,mobVers,sbVers,hkVers,vegaVers]=await Promise.all([
+  const Dref=(typeof D!=="undefined")?D:null;
+  // Vega search starts immediately and runs alongside the built-in providers
+  const vegaP=resolveVegaProviders(qTitle,year).catch(()=>[]);
+  const [castleVers,webVers,mobVers,sbVers,hkVers]=await Promise.all([
     PROV_CASTLE?resolveCastleProvider(qTitle,year):Promise.resolve([]),
     PROV_WEB?resolveWebProvider(qTitle,year):Promise.resolve([]),
     PROV_MOBILE?resolveMobileBffProvider(qTitle,year):Promise.resolve([]),
     PROV_SHOWBOX?resolveShowboxProvider(qTitle,year):Promise.resolve([]),
-    PROV_4K?resolve4kHdHubProvider(qTitle,year):Promise.resolve([]),
-    resolveVegaProviders(qTitle,year).catch(()=>[])   // enabled Vega providers (appended after the built-ins)
+    PROV_4K?resolve4kHdHubProvider(qTitle,year):Promise.resolve([])
   ]);
-  return [...castleVers,...webVers,...mobVers,...sbVers,...hkVers,...vegaVers];
+  const builtin=[...castleVers,...webVers,...mobVers,...sbVers,...hkVers];
+  let vegaVers=[];
+  if(builtin.length){
+    // Don't make Play wait for slow Vega sites: take what is ready, add the rest when they finish
+    const quick=await Promise.race([vegaP,new Promise(r=>setTimeout(()=>r(null),400))]);
+    if(quick)vegaVers=quick;else vegaP.then(late=>vegaLateVers(Dref,late));
+  }else vegaVers=await vegaP;
+  return [...builtin,...vegaVers];
+}
+function vegaLateVers(Dref,late){
+  try{
+    if(!late||!late.length||!Dref||typeof D==="undefined"||D!==Dref||!Array.isArray(Dref.vers))return;
+    let added=false;
+    late.forEach(v=>{if(!Dref.vers.some(x=>x.provider==="vega"&&x.vegaKey===v.vegaKey)){Dref.vers.push(v);added=true}});
+    if(added&&window.Android&&Android.updateDubVers)Android.updateDubVers(JSON.stringify(Dref.vers));
+  }catch(_){}
 }
 
 async function resolveProviderForTitle(title,year){
@@ -3536,11 +3553,15 @@ async function resolveVegaProviders(title,year){
       const posts=await vegaSearchPosts(p,title,1);
       let best=null,bs=0;
       for(const x of posts){const s=vegaScorePost(x,title,year,isSeries);if(s>bs&&x&&x.link){bs=s;best=x}}
-      if(best&&bs>=50){const vl=vegaInfoFromText(best.title).langs;found.push({score:bs,order,ver:{provider:"vega",lang:`${p.display_name} (Vega)${vl.length?" · "+vl.join(", "):""}`,subjectId:best.link,detailPath:best.link,base:"",vegaKey:p.key,vegaLink:best.link,vegaTitle:best.title}})}
+      if(best&&bs>=50){const vl=vegaInfoFromText(best.title).langs;found.push({score:bs,order,ver:{provider:"vega",pname:p.display_name,pkey:p.key,lang:`${p.display_name} (Vega)${vl.length?" · "+vl.join(", "):""}`,subjectId:best.link,detailPath:best.link,base:"",vegaKey:p.key,vegaLink:best.link,vegaTitle:best.title}})}
     }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,80)}`}
   });
   await Promise.race([Promise.allSettled(jobs),new Promise(r=>setTimeout(r,15000))]);
-  return found.sort((a,b)=>(b.score-a.score)||(a.order-b.order)).map(x=>x.ver);
+  const ordered=found.sort((a,b)=>(b.score-a.score)||(a.order-b.order)).map(x=>x.ver);
+  // warm the caches so pressing Play is fast
+  ordered.forEach(v=>{const pp=vegaFind(v.vegaKey);if(pp)vegaGetMeta(pp,v.vegaLink).catch(()=>{})});
+  if(!isSeries&&ordered[0]){const pp=vegaFind(ordered[0].vegaKey);if(pp)vegaResolveStreams(pp,ordered[0].vegaLink,{type:"movie"}).catch(()=>{})}
+  return ordered;
 }
 // Used by requestPlay() for versions created above.
 async function vegaRequestPlay(v,se,ep){

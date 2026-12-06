@@ -149,6 +149,12 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Providers that finish searching after the player opened are added to its Providers list
+        @JavascriptInterface
+        fun updateDubVers(json: String) {
+            PlayerActivity.current?.updateDubVersFromJs(json)
+        }
+
         @JavascriptInterface
         fun playNative(json: String) {
             runOnUiThread {

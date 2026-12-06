@@ -9,7 +9,9 @@ import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -25,6 +27,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -34,11 +37,14 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.mediacodec.MediaCodecUtil
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ts.DefaultTsPayloadReader
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.TrackSelectionDialogBuilder
+import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Locale
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -50,8 +56,15 @@ class PlayerActivity : AppCompatActivity() {
         val detailPath: String,
         val fallbackSubjectId: String,
         val fallbackDetailPath: String,
-        val provider: String = "web"
+        val provider: String = "web",
+        val pname: String = "",   // provider display name (e.g. "UHDMovies")
+        val pkey: String = ""     // stable provider key used to group versions
     )
+
+    companion object {
+        @Volatile var current: PlayerActivity? = null
+        private val GOLD = Color.parseColor("#FFD700")
+    }
 
     private var player: ExoPlayer? = null
     private lateinit var playerView: PlayerView
@@ -123,6 +136,38 @@ class PlayerActivity : AppCompatActivity() {
         return if (own.isNotEmpty() && vi == 0) own else variantHeaders(vi) + own
     }
 
+    private fun parseDubVers(dva: JSONArray): List<DubVer> = (0 until dva.length()).map { idx ->
+        val o = dva.getJSONObject(idx)
+        DubVer(
+            lang = o.optString("lang", "Original"),
+            subjectId = o.optString("subjectId", ""),
+            detailPath = o.optString("detailPath", detailPath),
+            fallbackSubjectId = o.optString("fallbackSubjectId", ""),
+            fallbackDetailPath = o.optString("fallbackDetailPath", ""),
+            provider = o.optString("provider", "web"),
+            pname = o.optString("pname", ""),
+            pkey = o.optString("pkey", "")
+        )
+    }
+
+    // Called (through MainActivity) when providers that finished searching late are added.
+    fun updateDubVersFromJs(json: String) {
+        runOnUiThread {
+            try {
+                val cur = dubVers.getOrNull(dubIdx)
+                val curId = if (cur != null) cur.provider + "|" + cur.subjectId else null
+                val nv = parseDubVers(JSONArray(json))
+                dubVers = nv
+                dubs = nv.map { it.lang }
+                if (curId != null) {
+                    val ni = nv.indexOfFirst { it.provider + "|" + it.subjectId == curId }
+                    if (ni >= 0) dubIdx = ni
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun say(s: String) {
         lines.add(s)
         while (lines.size > 6) lines.removeAt(0)
@@ -142,6 +187,7 @@ class PlayerActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        current = this
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28) {
@@ -181,19 +227,7 @@ class PlayerActivity : AppCompatActivity() {
         val da = d.optJSONArray("dubs")
         if (da != null) dubs = (0 until da.length()).map { da.optString(it, "Original") }
         val dva = d.optJSONArray("dubVers")
-        if (dva != null) {
-            dubVers = (0 until dva.length()).map { idx ->
-                val o = dva.getJSONObject(idx)
-                DubVer(
-                    lang = o.optString("lang", "Original"),
-                    subjectId = o.optString("subjectId", ""),
-                    detailPath = o.optString("detailPath", detailPath),
-                    fallbackSubjectId = o.optString("fallbackSubjectId", ""),
-                    fallbackDetailPath = o.optString("fallbackDetailPath", ""),
-                    provider = o.optString("provider", "web")
-                )
-            }
-        }
+        if (dva != null) dubVers = parseDubVers(dva)
         val sa = d.getJSONArray("sources")
         sources = (0 until sa.length()).map {
             val o = sa.getJSONObject(it)
@@ -262,9 +296,10 @@ class PlayerActivity : AppCompatActivity() {
         nextEpBtn = barBtn("Next Ep") { nextEpisode() }
         updateNextEpBtn()
         topBar.addView(nextEpBtn)
-        if (dubs.size > 1) topBar.addView(barBtn("Dub") { dubDialog() })
-        topBar.addView(barBtn("Audio") { trackDialog("Audio", C.TRACK_TYPE_AUDIO) })
-        topBar.addView(barBtn("Subtitles") { trackDialog("Subtitles", C.TRACK_TYPE_TEXT) })
+        topBar.addView(barBtn("Providers") { providersDialog() })
+        topBar.addView(barBtn("Dub") { dubDialog() })
+        topBar.addView(barBtn("Audio") { tracksDialog("Audio", C.TRACK_TYPE_AUDIO) })
+        topBar.addView(barBtn("Subtitles") { tracksDialog("Subtitles", C.TRACK_TYPE_TEXT) })
         topBar.addView(barBtn("Quality") { qualityDialog() })
         topBar.addView(barBtn("Settings") { settingsDialog() })
         aspectBtn = barBtn(aspectNames[aspect]) {
@@ -490,7 +525,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun switchDubInPlace(which: Int) {
         if (switchingDub) return
         val ver = dubVers.getOrNull(which)
-        if (ver == null || ver.subjectId.isEmpty() || ver.provider == "castle" || ver.provider == "showbox" || ver.provider == "vega") {
+        if (ver == null || ver.subjectId.isEmpty() || (ver.provider != "web" && ver.provider != "mobile")) {
             // Fallback to legacy return if dubVers weren't provided
             setResult(RESULT_OK, Intent()
                 .putExtra("dub", which)
@@ -550,6 +585,7 @@ class PlayerActivity : AppCompatActivity() {
                 dubIdx = which
                 detailPath = usedDetailPath
                 sources = found.map { it.first }
+                dubFilter = null
                 if (newSubs.isNotEmpty()) subs = newSubs
                 rebuildOrder()
                 oi = 0
@@ -643,6 +679,7 @@ class PlayerActivity : AppCompatActivity() {
                 titleView.text = title
                 updateNextEpBtn()
                 sources = found.map { it.first }
+                dubFilter = null
                 subs = newSubs
                 rebuildOrder()
                 oi = 0
@@ -654,17 +691,108 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
-    private fun dubDialog() {
-        val labels = dubs.mapIndexed { i, l -> l + if (i == dubIdx) "   ✓" else "" }
-        AlertDialog.Builder(this)
-            .setTitle("Dub / language version")
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which != dubIdx) {
-                    switchDubInPlace(which)
-                }
+    // ---------- selection dialogs (selected row is gold) ----------
+    private var dubFilter: String? = null
+
+    private fun choiceDialog(title: String, labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
+        val pad = (resources.displayMetrics.density * 20).toInt()
+        val padV = (resources.displayMetrics.density * 10).toInt()
+        val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val v = super.getView(position, convertView, parent) as TextView
+                v.setTextColor(if (position == selected) GOLD else Color.WHITE)
+                v.textSize = 15f
+                v.setPadding(pad, padV, pad, padV)
+                return v
             }
+        }
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setAdapter(adapter) { _, which -> onPick(which) }
             .show()
     }
+
+    private fun keyOf(v: DubVer?): String = if (v == null) "" else v.pkey.ifEmpty { v.provider }
+
+    private fun nameOf(v: DubVer?): String {
+        if (v == null) return "Provider"
+        if (v.pname.isNotEmpty()) return v.pname
+        return when (v.provider) {
+            "castle" -> "Castle"
+            "web" -> "MovieBox"
+            "mobile" -> "MovieBox Mobile"
+            "showbox" -> "Showbox"
+            "4khdhub" -> "4KHDHub"
+            "vega" -> v.lang.substringBefore(" (Vega)")
+            else -> v.provider.replaceFirstChar { it.uppercase() }
+        }
+    }
+
+    private fun provSuffix(): String {
+        val v = dubVers.getOrNull(dubIdx) ?: return ""
+        return " · " + nameOf(v)
+    }
+
+    private fun providersDialog() {
+        val keys = dubVers.map { keyOf(it) }.distinct()
+        if (keys.isEmpty()) {
+            Toast.makeText(this, "Only one provider has this title", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val firstOf = keys.map { k -> dubVers.first { keyOf(it) == k } }
+        val labels = firstOf.map { v ->
+            val n = dubVers.count { keyOf(it) == keyOf(v) }
+            nameOf(v) + if (n > 1) "  ($n versions)" else ""
+        }
+        val sel = keys.indexOf(keyOf(dubVers.getOrNull(dubIdx)))
+        choiceDialog("Providers", labels, sel) { which ->
+            if (which != sel) {
+                val idx = dubVers.indexOfFirst { keyOf(it) == keys[which] }
+                if (idx >= 0) switchDubInPlace(idx)
+            }
+        }
+    }
+
+    private fun dubDialog() {
+        val cur = dubVers.getOrNull(dubIdx)
+        val sameProv = dubVers.indices.filter { keyOf(dubVers[it]) == keyOf(cur) }
+        if (cur != null && sameProv.size > 1) {
+            // Provider offers separate language versions (e.g. Hindi / English): switch between them
+            val labels = sameProv.map { dubVers[it].lang }
+            choiceDialog("Dub" + provSuffix(), labels, sameProv.indexOf(dubIdx)) { which ->
+                val t = sameProv[which]
+                if (t != dubIdx) switchDubInPlace(t)
+            }
+            return
+        }
+        // Otherwise: language groups found in this provider's streams
+        val groups = sources.indices.map { langOf(it) }.filter { it.isNotEmpty() }.distinct()
+        if (groups.size <= 1) {
+            val only = groups.firstOrNull() ?: cur?.lang ?: "Original"
+            choiceDialog("Dub" + provSuffix(), listOf(only), 0) { }
+            return
+        }
+        val labels = mutableListOf("All languages")
+        groups.forEach { g -> labels.add(g + "  (" + sources.indices.count { langOf(it) == g } + ")") }
+        val sel = if (dubFilter == null) 0 else groups.indexOf(dubFilter) + 1
+        choiceDialog("Dub" + provSuffix(), labels, sel) { which ->
+            dubFilter = if (which == 0) null else groups[which - 1]
+            val vis = visibleSources()
+            if (vis.isNotEmpty() && si !in vis) {
+                si = vis[0]
+                oi = order.indexOf(si).coerceAtLeast(0)
+                vi = 0
+                busyRetries = 0
+                load(player?.currentPosition ?: 0L)
+            }
+        }
+    }
+
+    private fun langOf(i: Int): String = srcInfo[sources[i].first]?.optString("langs").orEmpty()
+
+    private fun visibleSources(): List<Int> =
+        sources.indices.filter { dubFilter == null || langOf(it) == dubFilter }
+            .sortedWith(compareByDescending<Int> { sources[it].third }.thenBy { it })
 
     private fun qualityLabel(s: Triple<String, String, Int>): String {
         val info = srcInfo[s.first]
@@ -686,26 +814,136 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun qualityDialog() {
-        val labels = sources.mapIndexed { i, s ->
-            qualityLabel(s) + if (i == si) "   ✓" else ""
-        }.toMutableList()
+        val idxs = visibleSources()
+        val labels = idxs.map { qualityLabel(sources[it]) }.toMutableList()
+        val sel = idxs.indexOf(si)
         val videoTracks = player?.currentTracks?.groups
             ?.filter { it.type == C.TRACK_TYPE_VIDEO }?.sumOf { it.length } ?: 0
-        if (videoTracks > 1) labels.add("Adaptive video tracks…")
-        AlertDialog.Builder(this)
-            .setTitle("Quality")
-            .setItems(labels.toTypedArray()) { _, which ->
-                if (which < sources.size) {
-                    if (which != si) {
-                        si = which
-                        oi = order.indexOf(which).coerceAtLeast(0)
+        var adaptiveAt = -1
+        if (videoTracks > 1) { adaptiveAt = labels.size; labels.add("Adaptive video tracks…") }
+        labels.add("Open in external player…")
+        choiceDialog("Quality" + provSuffix(), labels, sel) { which ->
+            when {
+                which < idxs.size -> {
+                    val t = idxs[which]
+                    if (t != si) {
+                        si = t
+                        oi = order.indexOf(t).coerceAtLeast(0)
                         vi = 0
                         busyRetries = 0
                         load(player?.currentPosition ?: 0L)
                     }
-                } else trackDialog("Video", C.TRACK_TYPE_VIDEO)
+                }
+                which == adaptiveAt -> trackDialog("Video", C.TRACK_TYPE_VIDEO)
+                else -> offerExternal()
             }
-            .show()
+        }
+    }
+
+    // ---------- audio / subtitle track lists ----------
+    private fun codecName(mime: String?, codecs: String?): String {
+        val m = (mime ?: "").lowercase()
+        val c = (codecs ?: "").lowercase()
+        return when {
+            m == "audio/eac3-joc" || c.contains("ec-3") && c.contains("joc") -> "Dolby Atmos"
+            m == "audio/eac3" -> "Dolby Digital+"
+            m == "audio/ac3" -> "Dolby Digital"
+            m == "audio/true-hd" -> "Dolby TrueHD"
+            m == "audio/ac4" -> "Dolby AC-4"
+            m == "audio/vnd.dts" -> "DTS"
+            m == "audio/vnd.dts.hd" -> if (c.contains("dtsx")) "DTS:X" else "DTS-HD"
+            m.startsWith("audio/vnd.dts") -> "DTS"
+            m == "audio/mp4a-latm" -> "AAC"
+            m == "audio/mpeg" -> "MP3"
+            m == "audio/mpeg-l2" -> "MP2"
+            m == "audio/opus" -> "Opus"
+            m == "audio/vorbis" -> "Vorbis"
+            m == "audio/flac" -> "FLAC"
+            m == "audio/alac" -> "ALAC"
+            m == "audio/raw" -> "PCM"
+            m == "application/x-subrip" -> "SRT"
+            m == "text/vtt" -> "VTT"
+            m == "text/x-ssa" -> "SSA/ASS"
+            m == "application/pgs" -> "PGS"
+            m == "application/vobsub" -> "VobSub"
+            m == "application/dvbsubs" -> "DVB"
+            m == "application/ttml+xml" -> "TTML"
+            m.contains("cea-608") || m.contains("cea-708") -> "Closed captions"
+            m.isEmpty() -> ""
+            else -> m.substringAfter('/').uppercase()
+        }
+    }
+
+    private fun channelName(n: Int): String = when (n) {
+        1 -> "1.0"
+        2 -> "2.0"
+        6 -> "5.1"
+        8 -> "7.1"
+        else -> if (n > 0) "${n}ch" else ""
+    }
+
+    private fun langName(code: String?): String {
+        if (code.isNullOrEmpty() || code == "und") return ""
+        val n = Locale.forLanguageTag(code).displayLanguage
+        return if (n.isNullOrEmpty()) code else n
+    }
+
+    private fun tracksDialog(name: String, type: Int) {
+        val p = player ?: return
+        val items = ArrayList<Triple<Tracks.Group, Int, String>>()
+        p.currentTracks.groups.forEach { g ->
+            if (g.type != type) return@forEach
+            for (j in 0 until g.length) {
+                val f = g.getTrackFormat(j)
+                val ok = g.isTrackSupported(j)
+                val line1 = if (type == C.TRACK_TYPE_AUDIO) {
+                    listOf(
+                        langName(f.language).ifEmpty { "Track ${items.size + 1}" },
+                        codecName(f.sampleMimeType, f.codecs),
+                        channelName(f.channelCount)
+                    ).filter { it.isNotEmpty() }.joinToString(" · ")
+                } else {
+                    listOf(
+                        langName(f.language).ifEmpty { "Subtitle ${items.size + 1}" },
+                        codecName(f.sampleMimeType, f.codecs)
+                    ).filter { it.isNotEmpty() }.joinToString(" · ")
+                }
+                val extra = buildList {
+                    if (!f.label.isNullOrEmpty() && f.label != langName(f.language)) add(f.label!!)
+                    if (type == C.TRACK_TYPE_AUDIO && f.bitrate > 0) add("${f.bitrate / 1000} kbps")
+                    if (!ok) add("not supported on this device")
+                }.joinToString(" · ")
+                items.add(Triple(g, j, if (extra.isEmpty()) line1 else line1 + "\n" + extra))
+            }
+        }
+        if (items.isEmpty()) {
+            Toast.makeText(this, "No $name tracks in this stream", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val isText = type == C.TRACK_TYPE_TEXT
+        val offset = if (isText) 1 else 0
+        val labels = ArrayList<String>()
+        if (isText) labels.add("Off")
+        items.forEach { labels.add(it.third) }
+        var sel = items.indexOfFirst { it.first.isTrackSelected(it.second) }.let { if (it < 0) -1 else it + offset }
+        if (isText && p.trackSelectionParameters.disabledTrackTypes.contains(type)) sel = 0
+        if (isText && sel < 0) sel = 0
+        choiceDialog(name, labels, sel) { which ->
+            val params = p.trackSelectionParameters.buildUpon()
+            if (isText && which == 0) {
+                params.setTrackTypeDisabled(type, true)
+            } else {
+                val (g, j, _) = items[which - offset]
+                if (!g.isTrackSupported(j)) {
+                    Toast.makeText(this, "This $name format isn't supported on this device", Toast.LENGTH_LONG).show()
+                    return@choiceDialog
+                }
+                params.setTrackTypeDisabled(type, false)
+                    .clearOverridesOfType(type)
+                    .addOverride(TrackSelectionOverride(g.mediaTrackGroup, j))
+            }
+            p.trackSelectionParameters = params.build()
+        }
     }
 
     private fun nextQuality(at: Long, msg: String) {
@@ -753,7 +991,9 @@ class PlayerActivity : AppCompatActivity() {
             .setReadTimeoutMs(20000)
             .setDefaultRequestProperties(headersFor(sources.getOrNull(si)?.first))
 
-        val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+        val extractors = DefaultExtractorsFactory()
+            .setConstantBitrateSeekingEnabled(true)
+            .setTsExtractorFlags(DefaultTsPayloadReader.FLAG_ENABLE_HDMV_DTS_AUDIO_STREAMS)
         val renderers = buildRenderersFactory()
 
         val p = ExoPlayer.Builder(this, renderers)
@@ -874,6 +1114,7 @@ class PlayerActivity : AppCompatActivity() {
     override fun onDestroy() {
         player?.release()
         player = null
+        if (current === this) current = null
         super.onDestroy()
     }
 }
