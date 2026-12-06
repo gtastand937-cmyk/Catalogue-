@@ -115,6 +115,40 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // Generic native HTTP for Vega provider code: any method, any Content-Type, error bodies preserved.
+        // Result goes back through the same window.__nat(id, status, base64) callback as httpGet/httpPost.
+        @JavascriptInterface
+        fun httpRequest(id: Int, method: String, url: String, headersJson: String, bodyStr: String) {
+            thread {
+                var status = 0
+                var body = ByteArray(0)
+                try {
+                    val verb = method.uppercase()
+                    val c = URL(url).openConnection() as HttpURLConnection
+                    c.requestMethod = verb
+                    c.connectTimeout = 15000
+                    c.readTimeout = 20000
+                    c.instanceFollowRedirects = true
+                    c.setRequestProperty("User-Agent", UA)
+                    c.setRequestProperty("Accept", "text/html,application/json,*/*")
+                    val h = JSONObject(headersJson)
+                    h.keys().forEach { k -> c.setRequestProperty(k, h.optString(k)) }
+                    if (bodyStr.isNotEmpty() && verb != "GET" && verb != "HEAD") {
+                        c.doOutput = true
+                        c.outputStream.use { os -> os.write(bodyStr.toByteArray(Charsets.UTF_8)) }
+                    }
+                    status = c.responseCode
+                    val stream = if (status in 200..299) c.inputStream else c.errorStream
+                    body = stream?.readBytes() ?: ByteArray(0)
+                } catch (e: Exception) {
+                    status = 0
+                    body = (e.message ?: "Network error").toByteArray(Charsets.UTF_8)
+                }
+                val b64 = Base64.encodeToString(body, Base64.NO_WRAP)
+                runOnUiThread { web.evaluateJavascript("window.__nat($id,$status,'$b64')", null) }
+            }
+        }
+
         @JavascriptInterface
         fun playNative(json: String) {
             runOnUiThread {

@@ -1421,9 +1421,12 @@ async function openDet(it){
     if(it.source==="vega"){
       const provider=(window.VEGA_INSTALLED||[]).find(p=>p.key===it.providerKey);
       if(!provider)throw new Error("External provider is no longer installed");
-      const raw=await vegaRun(provider,"meta","getMeta",{link:it.link,provider:it.providerValue,providerValue:it.providerValue});
-      m=raw||{};
-      m={...m,id:m.id||it.id,type:m.type||it.type||"movie",name:m.name||m.title||it.title,poster:m.poster||m.image||it.image,background:m.background||m.poster||it.background,description:m.description||m.synopsis||m.plot||it.description,releaseInfo:m.releaseInfo||m.year||it.releaseInfo,genres:m.genres||m.tags||it.genres||[],videos:m.videos||[],imdbRating:m.imdbRating||m.rating||it.imdbRating,image:m.image||m.poster||it.image,poster:m.poster||m.image||it.image};
+      const raw=await vegaGetMeta(provider,it.link);
+      const vtype=/series|tv|show/i.test(String(raw.type||it.type||""))?"series":"movie";
+      const videos=vtype==="series"?await Promise.race([vegaBuildVideos(provider,raw),new Promise(r=>setTimeout(()=>r([]),15000))]).catch(()=>[]):[];
+      const vname=vegaCleanTitle(raw.title||it.title)||it.title;
+      m={id:raw.imdbId||it.id,type:vtype,name:vname,poster:raw.image||it.image,background:raw.image||it.background||it.image,description:raw.synopsis||raw.description||it.description||"",releaseInfo:String(raw.releaseInfo||raw.year||it.releaseInfo||vegaYearOf(raw.title||it.title)||""),genres:Array.isArray(raw.tags)?raw.tags:(it.genres||[]),videos,imdbRating:raw.rating?String(raw.rating):(it.imdbRating||""),image:raw.image||it.image};
+      if(Array.isArray(raw.cast)&&raw.cast.length)m.cast=raw.cast;
       it._vegaProvider=true;
     }else if(it.source==="nuvio"||it.source==="cinemeta"){
       const baseUrl=it.baseUrl||(it.source==="cinemeta"?CINEMETA_BASE:NUVIO_BASE);
@@ -1657,7 +1660,8 @@ function renderDet(it,m){
         const checkOrder=[...firstPerProv,...restIdx];
         let okIdx=-1;
         for(const idx of checkOrder){
-          const r=await requestPlay(vers[idx],true,D.se||0,D.ep||0);
+          // Vega versions are only verified when Play is pressed (resolving them needs meta + stream calls).
+          const r=vers[idx].provider==="vega"?{code:0,data:{hasResource:true,streams:[{url:"https://vega.invalid/ready"}]}}:await requestPlay(vers[idx],true,D.se||0,D.ep||0);
           if(D.id!==curDetId)return;
           if(good(r)){okIdx=idx;break}
         }
@@ -1884,7 +1888,7 @@ async function workerFetch(url,postBody){
 let LAST_MOB_ERR="",LAST_WEB_ERR="";
 const mobErr=m=>{if(!LAST_MOB_ERR.includes(m))LAST_MOB_ERR=(LAST_MOB_ERR?LAST_MOB_ERR+" | ":"")+m;if(LAST_MOB_ERR.length>300)LAST_MOB_ERR=LAST_MOB_ERR.slice(0,300)+"…"};
 let LAST_SB_ERR="";
-const provWhy=()=>{const w=[LAST_CASTLE_ERR,LAST_MOB_ERR,LAST_WEB_ERR,LAST_SB_ERR,LAST_4K_ERR].filter(Boolean).filter(x=>!/HTTP\s*404/i.test(x)).join(" | ");return w?" ("+w+")":""};
+const provWhy=()=>{const w=[LAST_CASTLE_ERR,LAST_MOB_ERR,LAST_WEB_ERR,LAST_SB_ERR,LAST_4K_ERR,typeof LAST_VEGA_ERR==="string"?LAST_VEGA_ERR:""].filter(Boolean).filter(x=>!/HTTP\s*404/i.test(x)).join(" | ");return w?" ("+w+")":""};
 async function resolveMobileBffProvider(title,year){
   LAST_MOB_ERR="";LAST_WEB_ERR="";
   const W="https://worker.zendax.me/api/moviebox?url=";
@@ -2114,18 +2118,19 @@ async function resolve4kHdHubProvider(title,year){
 }
 
 async function resolveOneTitle(qTitle,year){
-  const [castleVers,webVers,mobVers,sbVers,hkVers]=await Promise.all([
+  const [castleVers,webVers,mobVers,sbVers,hkVers,vegaVers]=await Promise.all([
     PROV_CASTLE?resolveCastleProvider(qTitle,year):Promise.resolve([]),
     PROV_WEB?resolveWebProvider(qTitle,year):Promise.resolve([]),
     PROV_MOBILE?resolveMobileBffProvider(qTitle,year):Promise.resolve([]),
     PROV_SHOWBOX?resolveShowboxProvider(qTitle,year):Promise.resolve([]),
-    PROV_4K?resolve4kHdHubProvider(qTitle,year):Promise.resolve([])
+    PROV_4K?resolve4kHdHubProvider(qTitle,year):Promise.resolve([]),
+    resolveVegaProviders(qTitle,year).catch(()=>[])   // enabled Vega providers (appended after the built-ins)
   ]);
-  return [...castleVers,...webVers,...mobVers,...sbVers,...hkVers];
+  return [...castleVers,...webVers,...mobVers,...sbVers,...hkVers,...vegaVers];
 }
 
 async function resolveProviderForTitle(title,year){
-  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_CASTLE?1:0)+(PROV_WEB?1:0)+(PROV_MOBILE?1:0)+(PROV_SHOWBOX?1:0)+(PROV_4K?1:0);
+  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_CASTLE?1:0)+(PROV_WEB?1:0)+(PROV_MOBILE?1:0)+(PROV_SHOWBOX?1:0)+(PROV_4K?1:0)+"|"+vegaSig();
   if(D._provCache&&D._provCache[key])return D._provCache[key];
   const queries=[title,...(Array.isArray(D?.altTitles)?D.altTitles:[])].filter((t,i,arr)=>t&&arr.findIndex(x=>nrm(x)===nrm(t))===i);
   let vers=[];
@@ -2141,6 +2146,7 @@ async function resolveProviderForTitle(title,year){
 
 async function requestPlay(v,withEpisode,se,ep){
   if(!v?.subjectId)return null;
+  if(v.provider==="vega")return vegaRequestPlay(v,se||0,ep||1);
   if(v.provider==="showbox"){
     const bridges=[...(v.bridge?[v.bridge]:[]),...SHOWBOX_BRIDGES].filter((b,i,arr)=>b&&arr.indexOf(b)===i);
     for(const sbBase of bridges){
@@ -2323,17 +2329,16 @@ async function play(se,ep){
 
   try{
     if(D.vegaProviderKey){
-      const provider=(window.VEGA_INSTALLED||[]).find(p=>p.key===D.vegaProviderKey);
+      const provider=vegaFind(D.vegaProviderKey);
       if(!provider)throw new Error("External provider is not installed");
-      const streams=await vegaGetStreams(provider,D.vegaLink,D.type);
-      if(!streams.length)throw new Error("Provider returned no playable streams");
-      SRC=streams.map(x=>{const url=x.link||x.url||x.file||"";const fmt=String(x.type||x.format||"").toLowerCase();const inferred=/m3u8|hls/.test(fmt)||/\.m3u8(\?|$)/i.test(url)?"m3u8":/mpd|dash/.test(fmt)||/\.mpd(\?|$)/i.test(url)?"mpd":"mp4";return {url,q:parseInt(String(x.quality||x.resolution||"").replace(/\D/g,""),10)||0,t:inferred,headers:x.headers||{},name:x.name||x.server||""}}).filter(x=>/^https?:\/\//i.test(x.url));
-      if(!SRC.length)throw new Error("Provider streams did not contain direct HTTP(S) media URLs");
+      const streams=await vegaGetStreams(provider,D.vegaLink,{type:D.type,se:se||0,ep:ep||1});
+      if(!streams.length)throw new Error("Provider returned no playable streams"+(LAST_VEGA_ERR?" ("+LAST_VEGA_ERR+")":""));
+      SRC=streams.map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(b.q-a.q)||((a.t==="mpd")-(b.t==="mpd")));
       PB={provider:"vega",providerValue:provider.value};
       $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.name?esc(x.name)+" · ":""}${x.q?x.q+"p ":""}${x.t.toUpperCase()}</button>`).join("");
-      const nativeSources=SRC.map(x=>({url:x.url,type:x.t,q:x.q}));
       if(window.Android&&Android.playNative){
-        Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,movie:!se,se:se||0,ep:ep||0,startPos:window.__resumeAt||0,sources:nativeSources,subs:[]}));window.__resumeAt=0;done();return;
+        const vsubs=[];SRC.forEach(s=>(s.subs||[]).forEach(u=>{if(!vsubs.some(z=>z.url===u.url))vsubs.push(u)}));
+        Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,movie:!se,se:se||0,ep:ep||0,startPos:window.__resumeAt||0,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{}})),subs:vsubs}));window.__resumeAt=0;done();return;
       }
       ensurePl();setSrc(0);done();return;
     }
@@ -2381,11 +2386,13 @@ async function play(se,ep){
       return;
     }
     SRC=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(b.q-a.q)||((a.t==="mpd")-(b.t==="mpd")));
-    $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("");
+    $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.name?esc(x.name)+" · ":""}${x.q?x.q+"p":""} ${x.t.toUpperCase()}</button>`).join("");
     if(window.Android&&Android.playNative){
-      let subs=[];try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}
+      let subs=[];
+      if(PB&&PB.provider==="vega"){SRC.forEach(s=>(s.subs||[]).forEach(u=>{if(!subs.some(z=>z.url===u.url))subs.push(u)}))}
+      else{try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}}
       const epList=(D.seasons||[]).flatMap(s=>s.eps.map(e=>({se:s.n,ep:e.episode})));
-      Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,epList,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q})),subs}));
+      Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,epList,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{}})),subs}));
       window.__resumeAt=0;done();return;
     }
     ensurePl();setSrc(0);
@@ -2816,105 +2823,711 @@ async function getCaps(x){
   return((j.data&&j.data.captions)||[]).filter(c=>c.url).slice(0,25);
 }
 
-// ---- Vega-compatible external provider repositories ----
-const VEGA_DEFAULT_MANIFEST="https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/manifest.json";
-let VEGA_SOURCES=[];let VEGA_INSTALLED=[];let VEGA_ACTIVE="";let VEGA_CATEGORY=0;
-try{VEGA_SOURCES=JSON.parse(localStorage.getItem("vega_sources_v1")||"[]")}catch(e){VEGA_SOURCES=[]}
-try{VEGA_INSTALLED=JSON.parse(localStorage.getItem("vega_installed_v1")||"[]")}catch(e){VEGA_INSTALLED=[]}
+// ---- Vega-compatible external provider repositories (CommonJS runtime) ----
+// Declared with `var` on purpose: tabs() / play() can run before this block is reached,
+// and `let` would throw "Cannot access ... before initialization" (TDZ).
+var VEGA_DEFAULT_MANIFEST="https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/manifest.json";
+// Vega providers call getBaseUrl(providerValue); the Vega app resolves it from this JSON map ({value:{url}}).
+// Change/add endpoints here if the map ever moves. Per-provider overrides: localStorage "vega_base_override_v1" = {"vega":"https://..."}.
+var VEGA_BASEURL_ENDPOINTS=["https://himanshu8443.github.io/providers/modflix.json"];
+var VEGA_MODULE_NAMES=["catalog","posts","meta","stream","episodes","settings"];
+var VEGA_REQUIRED=["catalog","posts","meta","stream"];
+var VEGA_COMMON_HEADERS={
+  "Accept":"text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8",
+  "Accept-Language":"en-US,en;q=0.9",
+  "Cache-Control":"no-cache","Pragma":"no-cache","Upgrade-Insecure-Requests":"1",
+  "User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+};
+var VEGA_SOURCES=[],VEGA_INSTALLED=[],VEGA_ACTIVE="",VEGA_CATEGORY=0,LAST_VEGA_ERR="";
+var VEGA_MODCACHE=new Map();                       // provider.key -> {catalog:"js",...}
+var VEGA_MEM={search:new Map(),meta:new Map(),episodes:new Map(),stream:new Map()};
+try{VEGA_SOURCES=JSON.parse(localStorage.getItem("vega_sources_v1")||"[]");if(!Array.isArray(VEGA_SOURCES))VEGA_SOURCES=[]}catch(e){VEGA_SOURCES=[]}
+try{VEGA_INSTALLED=JSON.parse(localStorage.getItem("vega_installed_v1")||"[]");if(!Array.isArray(VEGA_INSTALLED))VEGA_INSTALLED=[]}catch(e){VEGA_INSTALLED=[]}
 window.VEGA_INSTALLED=VEGA_INSTALLED;
-function vegaSave(){try{localStorage.setItem("vega_sources_v1",JSON.stringify(VEGA_SOURCES));localStorage.setItem("vega_installed_v1",JSON.stringify(VEGA_INSTALLED))}catch(e){throw new Error("Storage is full. Remove unused installed providers and retry.")}}
+
+// ---------- persistence ----------
+// Metadata -> localStorage (small). Module source code -> IndexedDB (large), with a localStorage fallback.
+function vegaSave(){
+  try{
+    const light=VEGA_INSTALLED.map(p=>{const {modules,...rest}=p;return rest});
+    localStorage.setItem("vega_sources_v1",JSON.stringify(VEGA_SOURCES));
+    localStorage.setItem("vega_installed_v1",JSON.stringify(light));
+  }catch(e){throw new Error("Storage is full. Remove unused installed providers and retry.")}
+}
+function vegaSetInstalled(arr){VEGA_INSTALLED=arr;window.VEGA_INSTALLED=VEGA_INSTALLED}
+function vegaIdb(){
+  if(vegaIdb.p)return vegaIdb.p;
+  vegaIdb.p=new Promise((res,rej)=>{try{const r=indexedDB.open("vega_modules_v1",1);r.onupgradeneeded=()=>r.result.createObjectStore("mods");r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error||new Error("IndexedDB unavailable"))}catch(e){rej(e)}});
+  return vegaIdb.p;
+}
+async function vegaIdbOp(mode,fn){
+  const db=await vegaIdb();
+  return new Promise((res,rej)=>{const tx=db.transaction("mods",mode);const rq=fn(tx.objectStore("mods"));tx.oncomplete=()=>res(rq&&rq.result);tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)});
+}
+async function vegaStoreModules(key,modules){
+  VEGA_MODCACHE.set(key,modules);
+  try{await vegaIdbOp("readwrite",s=>s.put({modules,savedAt:Date.now()},key));try{localStorage.removeItem("vega_mod:"+key)}catch(_){}return}catch(e){}
+  try{localStorage.setItem("vega_mod:"+key,JSON.stringify(modules))}catch(e){throw new Error("Could not cache provider code (device storage is full).")}
+}
+async function vegaLoadModules(key){
+  if(VEGA_MODCACHE.has(key))return VEGA_MODCACHE.get(key);
+  let m=null;
+  try{const r=await vegaIdbOp("readonly",s=>s.get(key));if(r&&r.modules)m=r.modules}catch(e){}
+  if(!m){try{m=JSON.parse(localStorage.getItem("vega_mod:"+key)||"null")}catch(e){}}
+  if(m)VEGA_MODCACHE.set(key,m);
+  return m;
+}
+async function vegaDeleteModules(key){
+  VEGA_MODCACHE.delete(key);
+  try{await vegaIdbOp("readwrite",s=>s.delete(key))}catch(e){}
+  try{localStorage.removeItem("vega_mod:"+key)}catch(e){}
+}
+function vegaClearMem(p){Object.values(VEGA_MEM).forEach(m=>{for(const k of [...m.keys()])if(!p||k.startsWith(p.key+"|"))m.delete(k)})}
+function vegaMem(map,key,ttl,fn){
+  const hit=map.get(key);if(hit&&Date.now()-hit.t<ttl)return hit.p;
+  const p=Promise.resolve().then(fn);map.set(key,{t:Date.now(),p});p.catch(()=>{if(map.get(key)&&map.get(key).p===p)map.delete(key)});return p;
+}
+
+// ---------- repository URL handling (GitHub blob/tree/raw/jsDelivr -> mirrors) ----------
 function vegaSourceFromInput(input){
-  const u=new URL(input.trim());if(!/^https?:$/.test(u.protocol))throw new Error("Only HTTP or HTTPS repository URLs are supported");
-  let manifestUrl=u.href,base="";
-  if(u.hostname==="github.com"){
-    const a=u.pathname.split("/").filter(Boolean);if(a.length<2)throw new Error("Use a GitHub repository URL such as https://github.com/owner/repo");
-    base=`https://raw.githubusercontent.com/${a[0]}/${a[1]}/refs/heads/main`;manifestUrl=base+"/manifest.json";
-  }else if(u.pathname.endsWith("manifest.json")){base=u.href.slice(0,u.href.lastIndexOf("/"));}
-  else {base=u.href.replace(/\/$/,"");manifestUrl=base+"/manifest.json"}
-  return {key:base,url:base,manifestUrl,label:u.hostname+u.pathname};
+  const u=new URL(String(input||"").trim());
+  if(!/^https?:$/.test(u.protocol))throw new Error("Only HTTP or HTTPS repository URLs are supported");
+  const host=u.hostname.toLowerCase().replace(/^www\./,"");
+  const parts=u.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  let owner="",repo="",ref="",rest=[];
+  if(host==="github.com"){
+    if(parts.length<2)throw new Error("Use a GitHub URL such as https://github.com/owner/repo");
+    owner=parts[0];repo=parts[1].replace(/\.git$/,"");
+    if(["blob","tree","raw"].includes(parts[2])&&parts[3]){ref=parts[3];rest=parts.slice(4)}
+    else if(parts[2]==="refs"&&parts[3]==="heads"&&parts[4]){ref=parts[4];rest=parts.slice(5)}
+  }else if(host==="raw.githubusercontent.com"){
+    if(parts.length<3)throw new Error("Incomplete raw.githubusercontent.com URL");
+    owner=parts[0];repo=parts[1];
+    if(parts[2]==="refs"&&parts[3]==="heads"){ref=parts[4]||"";rest=parts.slice(5)}else{ref=parts[2];rest=parts.slice(3)}
+  }else if(host==="cdn.jsdelivr.net"&&parts[0]==="gh"&&parts[1]&&parts[2]){
+    owner=parts[1];const m=/^(.+?)@(.+)$/.exec(parts[2]);repo=m?m[1]:parts[2];ref=m?m[2]:"";rest=parts.slice(3);
+  }
+  if(owner&&repo){
+    let file="manifest.json";
+    if(rest.length&&/\.json$/i.test(rest[rest.length-1]))file=rest.pop();
+    const dir=rest.join("/");const sub=dir?"/"+dir:"";
+    const refs=ref?[ref]:["main","master"];
+    const raw=r=>({base:`https://raw.githubusercontent.com/${owner}/${repo}/refs/heads/${r}${sub}`,ref:r});
+    const jsd=r=>({base:`https://cdn.jsdelivr.net/gh/${owner}/${repo}@${r}${sub}`,ref:r});
+    const mirrors=[];
+    for(const r of refs){if(host==="cdn.jsdelivr.net"){mirrors.push(jsd(r),raw(r))}else{mirrors.push(raw(r),jsd(r))}}
+    return {kind:"github",owner,repo,dir,file,mirrors,mirrorIdx:0,key:"",url:mirrors[0].base,manifestUrl:mirrors[0].base+"/"+file,label:`${owner}/${repo}`,input:u.href};
+  }
+  // generic host: a .json URL is the manifest, anything else is treated as the repo base folder
+  let base,file="manifest.json";
+  if(/\.json$/i.test(u.pathname)){file=u.pathname.split("/").pop();base=u.origin+u.pathname.slice(0,u.pathname.lastIndexOf("/"))}
+  else base=(u.origin+u.pathname).replace(/\/+$/,"");
+  return {kind:"url",file,mirrors:[{base,ref:""}],mirrorIdx:0,key:base,url:base,manifestUrl:base+"/"+file,label:u.hostname+u.pathname,input:u.href};
 }
 async function vegaFetchText(url,timeout=15000){return await getFast(url,timeout,{Accept:"application/json, text/javascript, */*"})}
+// Fetch `rel` from the source, trying each mirror (raw.githubusercontent -> jsDelivr, main -> master).
+async function vegaFetchRel(source,rel,ms=18000,validate){
+  const mirrors=(source.mirrors&&source.mirrors.length)?source.mirrors:[{base:source.url,ref:""}];
+  const start=Math.min(Math.max(source.mirrorIdx||0,0),mirrors.length-1);
+  const order=[start,...mirrors.map((_,i)=>i).filter(i=>i!==start)];
+  let last=null;
+  for(const i of order){
+    const url=mirrors[i].base.replace(/\/+$/,"")+"/"+String(rel).replace(/^\/+/,"");
+    try{
+      const txt=await vegaFetchText(url,ms);
+      if(!String(txt).trim())throw new Error("Empty response");
+      if(validate)validate(txt);
+      source.mirrorIdx=i;source.url=mirrors[i].base;return {text:txt,mirror:mirrors[i],url};
+    }catch(e){last=e}
+  }
+  throw last||new Error("Download failed");
+}
 async function vegaLoadSource(input){
-  const source=vegaSourceFromInput(input);const raw=await vegaFetchText(source.manifestUrl,18000);let manifest=JSON.parse(raw);if(!Array.isArray(manifest))throw new Error("Manifest must contain a JSON array");
+  const source=vegaSourceFromInput(input);
+  const got=await vegaFetchRel(source,source.file,18000,t=>{if(/^\s*</.test(t))throw new Error("Not a JSON file (got HTML)");JSON.parse(t)});
+  let manifest=JSON.parse(got.text);
+  if(manifest&&!Array.isArray(manifest)&&Array.isArray(manifest.providers))manifest=manifest.providers;
+  if(!Array.isArray(manifest))throw new Error("Manifest must contain a JSON array");
   const valid=manifest.filter(x=>x&&typeof x.value==="string"&&/^[a-zA-Z0-9_-]+$/.test(x.value)&&typeof x.display_name==="string");
   if(!valid.length)throw new Error("Manifest contains no valid provider entries");
+  // canonical key = raw-github base of the branch that actually worked (stable across mirrors)
+  if(source.kind==="github"){const sub=source.dir?"/"+source.dir:"";source.key=`https://raw.githubusercontent.com/${source.owner}/${source.repo}/refs/heads/${got.mirror.ref}${sub}`}
   source.providers=valid.map(x=>({...x,disabled:!!x.disabled}));
-  const idx=VEGA_SOURCES.findIndex(x=>x.key===source.key);if(idx>=0)VEGA_SOURCES[idx]=source;else VEGA_SOURCES.push(source);
-  for(const item of source.providers){const key=source.key+"::"+item.value;const old=VEGA_INSTALLED.find(p=>p.key===key);if(old){old.display_name=item.display_name;old.version=item.version;old.icon=item.icon;old.manifestDisabled=item.disabled;old.source=source}else{VEGA_INSTALLED.push({key,value:item.value,display_name:item.display_name,version:item.version||"0",icon:item.icon||"",type:item.type||"global",manifestDisabled:item.disabled,enabled:!item.disabled,installed:false,source})}}
-  vegaSave();vegaRender();return source.providers.length;
+  // adopt sources saved by older builds (keyed by their old base URL) so installed providers keep working
+  const bases=new Set(source.mirrors.map(m=>m.base));
+  const legacy=VEGA_SOURCES.filter(s=>s.key!==source.key&&(bases.has(s.url)||bases.has(s.key)||s.manifestUrl===source.manifestUrl));
+  for(const old of legacy){
+    for(const p of VEGA_INSTALLED){
+      if(p.source&&p.source.key===old.key){
+        const nk=source.key+"::"+p.value;
+        if(!VEGA_INSTALLED.some(x=>x!==p&&x.key===nk)){const mods=await vegaLoadModules(p.key);if(mods){await vegaStoreModules(nk,mods);await vegaDeleteModules(p.key)}p.key=nk}
+      }
+    }
+    VEGA_SOURCES.splice(VEGA_SOURCES.indexOf(old),1);
+  }
+  const lite={key:source.key,url:source.url,manifestUrl:source.manifestUrl,label:source.label,mirrors:source.mirrors,mirrorIdx:source.mirrorIdx,input:source.input,file:source.file};
+  source.light=lite;
+  const idx=VEGA_SOURCES.findIndex(x=>x.key===source.key);
+  const stored={...lite,providers:source.providers};
+  if(idx>=0)VEGA_SOURCES[idx]=stored;else VEGA_SOURCES.push(stored);
+  const seen=new Set();
+  for(const item of source.providers){
+    const key=source.key+"::"+item.value;seen.add(key);
+    const old=VEGA_INSTALLED.find(p=>p.key===key);
+    if(old){old.display_name=item.display_name;old.availableVersion=item.version;old.icon=item.icon;old.manifestDisabled=item.disabled;old.source=lite;if(item.path)old.path=item.path}
+    else VEGA_INSTALLED.push({key,value:item.value,display_name:item.display_name,version:item.version||"0",availableVersion:item.version||"0",icon:item.icon||"",type:item.type||"global",path:item.path||"",manifestDisabled:item.disabled,enabled:false,installed:false,source:lite});
+  }
+  vegaSave();vegaRender();
+  return source.providers.length;
 }
+function vegaSourceOf(p){return VEGA_SOURCES.find(s=>s.key===p.source?.key)||p.source}
 async function vegaInstall(provider){
-  const base=provider.source.url.replace(/\/$/,"");const path=provider.path?String(provider.path).replace(/^\/+|\/+$/g,""):`dist/${provider.value}`;
-  if(path.split("/").some(x=>!x||x==="."||x===".."))throw new Error("Unsafe provider module path");
-  const files=["catalog","posts","meta","stream","episodes","settings"];const modules={};
-  await Promise.all(files.map(async name=>{const url=`${base}/${path}/${name}.js`;try{const code=await vegaFetchText(url,18000);if(code.trim())modules[name]=code}catch(e){if(["catalog","posts","meta","stream"].includes(name))throw new Error(`Missing required module ${name}.js (${e.message})`)}}));
-  for(const name of ["catalog","posts","meta","stream"])if(!modules[name])throw new Error(`Missing required module ${name}.js`);
-  provider.modules=modules;provider.installed=true;provider.installedAt=Date.now();provider.moduleBase=`${base}/${path}`;vegaSave();vegaRender();
+  const source=vegaSourceOf(provider);if(!source)throw new Error("Repository for this provider was removed");
+  const path=provider.path?String(provider.path).replace(/^\/+|\/+$/g,""):`dist/${provider.value}`;
+  if(path.split("/").some(x=>!x||x==="."||x===".."||/[\\:]/.test(x)))throw new Error("Unsafe provider module path");
+  const modules={};
+  const notHtml=t=>{if(/^\s*</.test(t))throw new Error("Server returned HTML instead of JavaScript")};
+  await Promise.all(VEGA_MODULE_NAMES.map(async name=>{
+    try{const r=await vegaFetchRel(source,`${path}/${name}.js`,20000,notHtml);modules[name]=r.text}
+    catch(e){if(VEGA_REQUIRED.includes(name))throw new Error(`Missing required module ${name}.js (${e.message})`)}
+  }));
+  for(const name of VEGA_REQUIRED)if(!modules[name])throw new Error(`Missing required module ${name}.js`);
+  await vegaStoreModules(provider.key,modules);
+  const first=!provider.installed;
+  provider.installed=true;provider.installedAt=Date.now();provider.version=provider.availableVersion||provider.version;
+  provider.moduleBase=`${source.url.replace(/\/+$/,"")}/${path}`;provider.files=Object.keys(modules);
+  if(first)provider.enabled=!provider.manifestDisabled;
+  vegaClearMem(provider);vegaSave();vegaRender();
 }
+function vegaFind(key){return (window.VEGA_INSTALLED||[]).find(p=>p.key===key)}
+function vegaEnabledProviders(){return (window.VEGA_INSTALLED||[]).filter(p=>p&&p.enabled&&p.installed)}
+function vegaSig(){return vegaEnabledProviders().map(p=>p.key+"@"+(p.version||"")).join(",")}
+
+// ---------- settings UI (same DOM ids / classes as before) ----------
 function vegaRender(){
   const src=$("#vegaSourcesList"),list=$("#vegaProvidersList");if(!src||!list)return;
   src.innerHTML=VEGA_SOURCES.map((s,i)=>`<div class="vega-provider"><div class="vega-provider-info"><b>${esc(s.label||s.key)}</b><small>${esc(s.manifestUrl)}</small></div><button class="vega-switch" data-vega-refresh="${i}">Refresh</button><button class="vega-switch" data-vega-remove-source="${i}">Remove</button></div>`).join("")||'<small style="color:var(--mu)">No repositories saved.</small>';
-  list.innerHTML=VEGA_INSTALLED.map((p,i)=>`<div class="vega-provider">${p.icon?`<img class="vega-icon" src="${esc(p.icon)}" onerror="this.style.display='none'">`:'<div class="vega-icon" style="display:grid;place-items:center">▶</div>'}<div class="vega-provider-info"><b>${esc(p.display_name)}</b><small>v${esc(p.version||"?")} · ${esc(p.value)}</small><div class="vega-status">${p.installed?"Installed":"Not installed"}${p.manifestDisabled?" · disabled by manifest":""}</div></div><div class="vega-actions">${p.installed?`<button class="vega-switch ${p.enabled?"on":""}" data-vega-toggle="${i}">${p.enabled?"ON":"OFF"}</button>`:`<button class="vega-switch" data-vega-install="${i}">Install</button>`}${p.installed?`<button class="vega-switch" data-vega-update="${i}">Update</button>`:""}<button class="vega-switch" data-vega-remove="${i}">×</button></div></div>`).join("")||'<small style="color:var(--mu)">No providers found. Add a repository above.</small>';
-  tabs();
+  list.innerHTML=VEGA_INSTALLED.map((p,i)=>`<div class="vega-provider">${p.icon?`<img class="vega-icon" src="${esc(p.icon)}" onerror="this.style.display='none'">`:'<div class="vega-icon" style="display:grid;place-items:center">▶</div>'}<div class="vega-provider-info"><b>${esc(p.display_name)}</b><small>v${esc(p.version||"?")} · ${esc(p.value)}</small><div class="vega-status">${p.installed?"Installed":"Not installed"}${p.installed&&p.availableVersion&&p.availableVersion!==p.version?" · update "+esc(p.availableVersion):""}${p.manifestDisabled?" · disabled by manifest":""}</div></div><div class="vega-actions">${p.installed?`<button class="vega-switch ${p.enabled?"on":""}" data-vega-toggle="${i}">${p.enabled?"ON":"OFF"}</button>`:`<button class="vega-switch" data-vega-install="${i}">Install</button>`}${p.installed?`<button class="vega-switch" data-vega-update="${i}">Update</button>`:""}<button class="vega-switch" data-vega-remove="${i}">×</button></div></div>`).join("")||'<small style="color:var(--mu)">No providers found. Add a repository above.</small>';
+  try{tabs()}catch(e){}
 }
 function vegaMsg(msg,error=false){const el=$("#vegaMessage");if(el){el.textContent=msg;el.style.color=error?"#ff9b8f":"var(--mu)"}}
-async function vegaRefreshSource(i){const s=VEGA_SOURCES[i];if(!s)return;const n=await vegaLoadSource(s.manifestUrl);vegaMsg(`Updated ${n} provider entries from ${s.label}.`)}
-$("#vegaAddSource").onclick=async()=>{const input=$("#vegaSourceInput").value.trim();if(!input)return vegaMsg("Enter a repository or manifest URL.",true);const b=$("#vegaAddSource");b.disabled=true;b.textContent="Loading…";try{const n=await vegaLoadSource(input);vegaMsg(`Loaded ${n} providers. Install a provider to use its catalogue and streams.`)}catch(e){vegaMsg(e.message||"Could not load repository",true)}finally{b.disabled=false;b.textContent="＋ Add / Load Repository"}};
+async function vegaRefreshSource(i){const s=VEGA_SOURCES[i];if(!s)return;const n=await vegaLoadSource(s.input||s.manifestUrl);vegaMsg(`Updated ${n} provider entries from ${s.label}.`)}
+$("#vegaAddSource").onclick=async()=>{const input=$("#vegaSourceInput").value.trim();if(!input)return vegaMsg("Enter a repository or manifest URL.",true);const b=$("#vegaAddSource");b.disabled=true;b.textContent="Loading…";try{const n=await vegaLoadSource(input);vegaMsg(`Loaded ${n} providers. Tap Install on a provider to enable its catalogue and streams.`)}catch(e){vegaMsg(e.message||"Could not load repository",true)}finally{b.disabled=false;b.textContent="＋ Add / Load Repository"}};
 $("#vegaRefreshSources").onclick=async()=>{for(let i=0;i<VEGA_SOURCES.length;i++){try{await vegaRefreshSource(i)}catch(e){vegaMsg(e.message,true)}}};
-$("#vegaSourcesList").onclick=async e=>{const r=e.target.closest("[data-vega-refresh]");if(r){try{await vegaRefreshSource(+r.dataset.vegaRefresh)}catch(x){vegaMsg(x.message,true)}return}const d=e.target.closest("[data-vega-remove-source]");if(d){const i=+d.dataset.vegaRemoveSource;const src=VEGA_SOURCES[i];VEGA_SOURCES.splice(i,1);VEGA_INSTALLED=VEGA_INSTALLED.filter(p=>p.source.key!==src.key);window.VEGA_INSTALLED=VEGA_INSTALLED;vegaSave();vegaRender();vegaMsg("Repository removed.")}};
-$("#vegaProvidersList").onclick=async e=>{
-  const b=e.target.closest("button");if(!b)return;const i=Number(b.dataset.vegaInstall??b.dataset.vegaUpdate??b.dataset.vegaToggle??b.dataset.vegaRemove);const p=VEGA_INSTALLED[i];if(!p)return;
-  if(b.dataset.vegaToggle!==undefined){p.enabled=!p.enabled;vegaSave();vegaRender();if(!p.enabled&&VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat";tabs();reset()}return}
-  if(b.dataset.vegaRemove!==undefined){VEGA_INSTALLED.splice(i,1);if(VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat"}vegaSave();vegaRender();reset();return}
-  b.disabled=true;b.textContent="…";try{await vegaInstall(p);vegaMsg(`${p.display_name} installed. Enable it to add its catalogue tab.`)}catch(x){vegaMsg(`${p.display_name}: ${x.message}`,true)}finally{vegaRender()}
+$("#vegaSourcesList").onclick=async e=>{
+  const r=e.target.closest("[data-vega-refresh]");
+  if(r){try{await vegaRefreshSource(+r.dataset.vegaRefresh)}catch(x){vegaMsg(x.message,true)}return}
+  const d=e.target.closest("[data-vega-remove-source]");
+  if(d){const i=+d.dataset.vegaRemoveSource;const src=VEGA_SOURCES[i];if(!src)return;VEGA_SOURCES.splice(i,1);
+    const gone=VEGA_INSTALLED.filter(p=>p.source&&p.source.key===src.key);gone.forEach(p=>vegaDeleteModules(p.key));
+    vegaSetInstalled(VEGA_INSTALLED.filter(p=>!(p.source&&p.source.key===src.key)));
+    if(gone.some(p=>p.key===VEGA_ACTIVE)){VEGA_ACTIVE="";mode="cat"}
+    vegaClearMem();vegaSave();vegaRender();vegaMsg("Repository removed.")}
 };
-function vegaProviderContext(){return {commonHeaders:{}}}
-function vegaRun(provider,moduleName,exportName,args={}){
-  const code=provider.modules&&provider.modules[moduleName];if(!code) return Promise.reject(new Error(`Module ${moduleName}.js is not installed`));
-  return new Promise((resolve,reject)=>{
-    const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts");frame.style.cssText="display:none;width:0;height:0;border:0";const token="vg"+Math.random().toString(36).slice(2);
-    const timer=setTimeout(()=>{cleanup();reject(new Error("Provider execution timed out"))},25000);
-    const cleanup=()=>{clearTimeout(timer);window.removeEventListener("message",onMsg);frame.remove()};
-    const onMsg=e=>{
-      if(e.source!==frame.contentWindow||e.data?.token!==token)return;
-      if(e.data.rpc){(async()=>{try{
-        if(e.data.rpcType==="kv"){
-          const key="vega_kv:"+provider.key+":"+String(e.data.key||"");let value=null;
-          if(e.data.action==="get")value=JSON.parse(localStorage.getItem(key)||"null");
-          else if(e.data.action==="set")localStorage.setItem(key,JSON.stringify(e.data.value));
-          else if(e.data.action==="delete"){localStorage.removeItem(key);value=true}
-          else if(e.data.action==="keys")value=Object.keys(localStorage).filter(k=>k.startsWith("vega_kv:"+provider.key+":")).map(k=>k.slice(("vega_kv:"+provider.key+":").length));
-          else if(e.data.action==="clear"){Object.keys(localStorage).filter(k=>k.startsWith("vega_kv:"+provider.key+":")).forEach(k=>localStorage.removeItem(k));value=true}
-          frame.contentWindow.postMessage({token,rpcId:e.data.rpcId,body:JSON.stringify(value),status:200},"*");return;
+$("#vegaProvidersList").onclick=async e=>{
+  const b=e.target.closest("button");if(!b)return;
+  const i=Number(b.dataset.vegaInstall??b.dataset.vegaUpdate??b.dataset.vegaToggle??b.dataset.vegaRemove);const p=VEGA_INSTALLED[i];if(!p)return;
+  if(b.dataset.vegaToggle!==undefined){p.enabled=!p.enabled;vegaSave();vegaRender();if(!p.enabled&&VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat";tabs();reset()}return}
+  if(b.dataset.vegaRemove!==undefined){vegaDeleteModules(p.key);vegaClearMem(p);VEGA_INSTALLED.splice(i,1);if(VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat"}vegaSave();vegaRender();reset();return}
+  b.disabled=true;b.textContent="…";
+  try{await vegaInstall(p);vegaMsg(`${p.display_name} installed and enabled.`)}catch(x){vegaMsg(`${p.display_name}: ${x.message}`,true)}finally{vegaRender()}
+};
+
+// ---------- native HTTP for provider code ----------
+async function vegaHttp(method,url,headers,body,ms=20000){
+  method=String(method||"GET").toUpperCase();
+  if(!/^https?:\/\//i.test(String(url)))return {status:0,body:"Unsupported URL: "+String(url).slice(0,80),headers:{}};
+  const h={};
+  Object.keys(headers||{}).forEach(k=>{const v=headers[k];if(v==null)return;if(/^(accept-encoding|content-length|host|connection)$/i.test(k))return;h[k]=String(v)});
+  const timeout=new Promise(ok=>setTimeout(()=>ok({status:0,body:"Timeout",headers:{}}),ms));
+  const b64txt=b=>{try{return new TextDecoder().decode(Uint8Array.from(atob(b),c=>c.charCodeAt(0)))}catch(_){return ""}};
+  if(typeof Android!=="undefined"&&Android.httpRequest){
+    return Promise.race([new Promise(ok=>{const id=++NID;NP[id]=(st,b)=>ok({status:st,body:b64txt(b),headers:{}});Android.httpRequest(id,method,url,JSON.stringify(h),body==null?"":String(body))}),timeout]);
+  }
+  if(NAT&&method==="GET"){const r=await Promise.race([natGet(url,h),timeout]);return {status:r.status,body:r.text!==undefined?r.text:r.body,headers:{}}}
+  if(NAT&&Android.httpPost&&method==="POST"){
+    let payload=body;try{if(typeof payload==="string")payload=JSON.parse(payload)}catch(_){}
+    try{const t=await postFast(url,payload,ms,h);return {status:200,body:t,headers:{}}}
+    catch(e){const m=/HTTP (\d+)/.exec(e.message||"");return {status:m?+m[1]:0,body:String(e.message||e),headers:{}}}
+  }
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),ms);
+  try{
+    const r=await fetch(url,{method,headers:h,body:(method==="GET"||method==="HEAD")?undefined:body,signal:ac.signal});
+    const text=await r.text();const rh={};try{r.headers.forEach((v,k)=>{rh[k]=v})}catch(_){}
+    return {status:r.status,body:text,headers:rh};
+  }catch(e){
+    if(method==="GET"){try{return {status:200,body:await getFast(url,ms,h),headers:{}}}catch(e2){return {status:0,body:String(e2.message||e2),headers:{}}}}
+    return {status:0,body:String(e.message||e),headers:{}};
+  }finally{clearTimeout(t)}
+}
+async function vegaGetBaseUrl(provider,name){
+  name=String(name||provider.value);
+  try{const o=JSON.parse(localStorage.getItem("vega_base_override_v1")||"{}");if(o&&o[name])return String(o[name])}catch(_){}
+  const ck="vega_baseurl_v1";let map=null,cached=null,last=null;
+  try{cached=JSON.parse(localStorage.getItem(ck)||"null")}catch(_){}
+  if(cached&&cached.map&&Date.now()-cached.t<6*3600*1000)map=cached.map;
+  if(!map){
+    for(const ep of VEGA_BASEURL_ENDPOINTS){try{map=JSON.parse(await vegaFetchText(ep,12000));try{localStorage.setItem(ck,JSON.stringify({t:Date.now(),map}))}catch(_){}break}catch(e){last=e}}
+    if(!map&&cached&&cached.map)map=cached.map;
+  }
+  if(!map)throw new Error("Could not load provider base URLs"+(last?" ("+last.message+")":""));
+  const entry=map[name];const url=typeof entry==="string"?entry:(entry&&(entry.url||entry.baseUrl));
+  if(!url)throw new Error(`No base URL known for "${name}"`);
+  return String(url);
+}
+
+// ---------- sandboxed CommonJS runtime ----------
+// This function's source is injected into a sandboxed iframe (allow-scripts only, opaque origin).
+// It must be self-contained and must not contain a closing script tag.
+function __vegaSandbox(){
+  "use strict";
+  try{delete window.Android}catch(e){}
+  try{Object.defineProperty(window,"Android",{value:undefined,configurable:false})}catch(e){}
+  var TOKEN="",seq=0,pending={};
+  function post(m){m.token=TOKEN;parent.postMessage(m,"*")}
+  function rpc(type,payload){return new Promise(function(res,rej){var id=++seq;pending[id]={res:res,rej:rej};var m={rpc:type,rpcId:id};for(var k in payload)m[k]=payload[k];post(m)})}
+  function toStr(v){return v==null?"":String(v)}
+
+  // ---- axios (backed by the app's native HTTP) ----
+  function makeAxios(defaults){
+    defaults=defaults||{};
+    function merge(a,b){var o={},h={},k;a=a||{};b=b||{};for(k in a)o[k]=a[k];for(k in b)o[k]=b[k];for(k in (a.headers||{}))h[k]=a.headers[k];for(k in (b.headers||{}))h[k]=b.headers[k];o.headers=h;return o}
+    function flat(cfg){
+      var out={},src=cfg.headers||{},m=String(cfg.method||"get").toLowerCase();
+      Object.keys(src).forEach(function(k){var v=src[k];if(v==null)return;
+        if(typeof v==="object"){if(k==="common"||k.toLowerCase()===m){Object.keys(v).forEach(function(kk){if(v[kk]!=null)out[kk]=String(v[kk])})}return}
+        out[k]=String(v)});
+      return out;
+    }
+    function hasH(h,n){return Object.keys(h).some(function(k){return k.toLowerCase()===n})}
+    function request(config,cfg2){
+      if(typeof config==="string")config=Object.assign({url:config},cfg2||{});
+      var cfg=merge(defaults,config||{});
+      return (async function(){
+        if(cfg.signal&&cfg.signal.aborted){var ab=new Error("canceled");ab.code="ERR_CANCELED";ab.name="CanceledError";throw ab}
+        var url=toStr(cfg.url),method=toStr(cfg.method||"get").toUpperCase();
+        if(cfg.baseURL&&!/^https?:\/\//i.test(url))url=cfg.baseURL.replace(/\/+$/,"")+"/"+url.replace(/^\/+/,"");
+        if(cfg.params){
+          var qs=new URLSearchParams();
+          var pr=cfg.params instanceof URLSearchParams?Array.from(cfg.params.entries()):Object.keys(cfg.params).reduce(function(a,k){var v=cfg.params[k];if(v==null)return a;if(Array.isArray(v))v.forEach(function(x){a.push([k,x])});else a.push([k,v]);return a},[]);
+          pr.forEach(function(kv){qs.append(kv[0],toStr(kv[1]))});
+          var s=qs.toString();if(s)url+=(url.indexOf("?")<0?"?":"&")+s;
         }
-        const opts=e.data.options||{};let body;if(String(opts.method||"GET").toUpperCase()==="POST"){let payload=opts.body;try{if(typeof payload==="string")payload=JSON.parse(payload)}catch(_){}body=await postFast(e.data.url,payload,15000,opts.headers||{});}else body=await getFast(e.data.url,15000,opts.headers||{});frame.contentWindow.postMessage({token,rpcId:e.data.rpcId,body,status:200},"*")
-      }catch(err){frame.contentWindow.postMessage({token,rpcId:e.data.rpcId,error:String(err.message||err),status:0},"*")}})();return;}
-      if(e.data.error){cleanup();reject(new Error(e.data.error));return}if(e.data.done){cleanup();resolve(e.data.value)}
+        var headers=flat(cfg),body=null,d=cfg.data;
+        if(d!=null&&method!=="GET"&&method!=="HEAD"){
+          if(typeof d==="string")body=d;
+          else if(d instanceof URLSearchParams){body=d.toString();if(!hasH(headers,"content-type"))headers["Content-Type"]="application/x-www-form-urlencoded"}
+          else if(typeof FormData!=="undefined"&&d instanceof FormData){var fp=new URLSearchParams();d.forEach(function(v,k){if(typeof v==="string")fp.append(k,v)});body=fp.toString();if(!hasH(headers,"content-type"))headers["Content-Type"]="application/x-www-form-urlencoded"}
+          else{body=JSON.stringify(d);if(!hasH(headers,"content-type"))headers["Content-Type"]="application/json"}
+        }
+        var r=await rpc("http",{method:method,url:url,headers:headers,body:body,timeout:cfg.timeout||20000});
+        if(!r.status){var ne=new Error(r.body&&r.body!=="Timeout"?"Network Error: "+String(r.body).slice(0,120):(r.body==="Timeout"?"timeout of "+(cfg.timeout||20000)+"ms exceeded":"Network Error"));ne.isAxiosError=true;ne.code=r.body==="Timeout"?"ECONNABORTED":"ERR_NETWORK";ne.config=cfg;throw ne}
+        var text=toStr(r.body),data=text,rt=cfg.responseType;
+        if(rt==="arraybuffer"||rt==="blob"){data=new TextEncoder().encode(text).buffer}
+        else if(rt!=="text"){var t=text.trim(),c=t.charAt(0);if(c==="{"||c==="["||rt==="json"){try{data=JSON.parse(t)}catch(e){data=text}}}
+        var res={data:data,status:r.status,statusText:"",headers:r.headers||{},config:cfg,request:{responseURL:url}};
+        var ok=typeof cfg.validateStatus==="function"?cfg.validateStatus(r.status):(r.status>=200&&r.status<300);
+        if(!ok){var er=new Error("Request failed with status code "+r.status);er.isAxiosError=true;er.code=r.status>=500?"ERR_BAD_RESPONSE":"ERR_BAD_REQUEST";er.response=res;er.config=cfg;throw er}
+        return res;
+      })();
+    }
+    var inst=function(c,c2){return request(c,c2)};
+    inst.request=request;
+    ["get","delete","head","options"].forEach(function(m){inst[m]=function(u,c){return request(Object.assign({},c||{},{url:u,method:m}))}});
+    ["post","put","patch"].forEach(function(m){inst[m]=function(u,d,c){return request(Object.assign({},c||{},{url:u,data:d,method:m}))}});
+    inst.create=function(c){return makeAxios(merge(defaults,c||{}))};
+    inst.defaults={headers:{common:{}}};
+    inst.interceptors={request:{use:function(){return 0},eject:function(){}},response:{use:function(){return 0},eject:function(){}}};
+    inst.isAxiosError=function(e){return !!(e&&e.isAxiosError)};
+    inst.isCancel=function(e){return !!(e&&e.code==="ERR_CANCELED")};
+    inst.all=function(a){return Promise.all(a)};
+    inst.default=inst;
+    return inst;
+  }
+
+  // ---- cheerio (backed by DOMParser) ----
+  var cheerio=(function(){
+    var PSEUDO=/:(contains|eq|first|last)(?![-\w])(?:\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*?))\s*\))?/;
+    function isNode(x){return !!x&&typeof x==="object"&&typeof x.nodeType==="number"}
+    function isEl(n){return n&&(n.nodeType===1||n.nodeType===9||n.nodeType===11)}
+    function uniq(a){var s=new Set(),o=[];a.forEach(function(x){if(!s.has(x)){s.add(x);o.push(x)}});return o}
+    function docOrder(a){return a.slice().sort(function(x,y){return x===y?0:(x.compareDocumentPosition(y)&4)?-1:1})}
+    function splitComma(sel){var out=[],depth=0,q="",cur="";for(var i=0;i<sel.length;i++){var ch=sel[i];if(q){cur+=ch;if(ch===q&&sel[i-1]!=="\\")q="";continue}if(ch==='"'||ch==="'"){q=ch;cur+=ch;continue}if(ch==="("||ch==="[")depth++;else if(ch===")"||ch==="]")depth--;if(ch===","&&depth===0){out.push(cur);cur=""}else cur+=ch}out.push(cur);return out.map(function(s){return s.trim()}).filter(Boolean)}
+    function rawQuery(root,sel){try{return Array.prototype.slice.call(root.querySelectorAll(sel))}catch(e){return []}}
+    function qsa(root,sel){
+      sel=toStr(sel).trim();if(!sel||!isEl(root))return [];
+      var parts=splitComma(sel);
+      if(parts.length>1){var all=[];parts.forEach(function(p){all=all.concat(qsa(root,p))});return docOrder(uniq(all))}
+      var m=PSEUDO.exec(sel);
+      if(!m)return rawQuery(root,sel);
+      var rawBefore=sel.slice(0,m.index),before=rawBefore.trim();
+      if(!before)before="*";else if(/[\s>+~]$/.test(rawBefore))before=before+" *";
+      var nodes=qsa(root,before),arg=m[2]!==undefined?m[2]:(m[3]!==undefined?m[3]:m[4]);
+      if(m[1]==="contains")nodes=nodes.filter(function(n){return toStr(n.textContent).indexOf(toStr(arg))>=0});
+      else if(m[1]==="eq"){var i=parseInt(arg,10);if(i<0)i=nodes.length+i;nodes=nodes[i]?[nodes[i]]:[]}
+      else if(m[1]==="first")nodes=nodes.slice(0,1);
+      else if(m[1]==="last")nodes=nodes.slice(-1);
+      var after=sel.slice(m.index+m[0].length);
+      if(!after.trim())return nodes;
+      if(/^[\s>+~]/.test(after)){var out=[];nodes.forEach(function(n){out=out.concat(qsa(n,":scope "+after.trim()))});return docOrder(uniq(out))}
+      return nodes.filter(function(n){try{return n.matches(after)}catch(e){return false}});
+    }
+    function matches(n,sel){
+      if(!n||n.nodeType!==1)return false;sel=toStr(sel);
+      if(PSEUDO.test(sel)){var root=n.ownerDocument||n;return qsa(root,sel).indexOf(n)>=0}
+      try{return n.matches(sel)}catch(e){return false}
+    }
+    function C(nodes,doc){this.nodes=nodes;this._doc=doc;this.length=nodes.length;for(var i=0;i<nodes.length;i++)this[i]=nodes[i]}
+    var P=C.prototype;
+    P[Symbol.iterator]=function(){return this.nodes[Symbol.iterator]()};
+    function mk(self,nodes){return new C(nodes,self._doc)}
+    function sel2fn(s){return typeof s==="function"?s:(s instanceof C?function(i,n){return s.nodes.indexOf(n)>=0}:(isNode(s)?function(i,n){return n===s}:function(i,n){return matches(n,s)}))}
+    P.each=function(fn){for(var i=0;i<this.nodes.length;i++){if(fn.call(this.nodes[i],i,this.nodes[i])===false)break}return this};
+    P.map=function(fn){var out=[];for(var i=0;i<this.nodes.length;i++){var r=fn.call(this.nodes[i],i,this.nodes[i]);if(r==null)continue;if(Array.isArray(r))out=out.concat(r);else out.push(r)}return mk(this,out)};
+    P.get=function(i){if(i===undefined)return this.nodes.slice();return this.nodes[i<0?this.nodes.length+i:i]};
+    P.toArray=function(){return this.nodes.slice()};
+    P.eq=function(i){i=i<0?this.nodes.length+i:i;return mk(this,this.nodes[i]!==undefined?[this.nodes[i]]:[])};
+    P.first=function(){return this.eq(0)};
+    P.last=function(){return this.eq(-1)};
+    P.slice=function(a,b){return mk(this,this.nodes.slice(a,b))};
+    P.add=function(s){var o=s instanceof C?s.nodes:(isNode(s)?[s]:qsa(this._doc,s));return mk(this,uniq(this.nodes.concat(o)))};
+    P.find=function(s){var out=[];if(s instanceof C||isNode(s)){var set=s instanceof C?s.nodes:[s];set.forEach(function(x){if(this.nodes.some(function(n){return n!==x&&n.contains&&n.contains(x)}))out.push(x)},this)}else{this.nodes.forEach(function(n){out=out.concat(qsa(n,s))})}return mk(this,docOrder(uniq(out)))};
+    P.children=function(s){var out=[];this.nodes.forEach(function(n){if(isEl(n))out=out.concat(Array.prototype.slice.call(n.children||[]))});out=uniq(out);if(s)out=out.filter(function(n){return matches(n,s)});return mk(this,out)};
+    P.contents=function(){var out=[];this.nodes.forEach(function(n){out=out.concat(Array.prototype.slice.call(n.childNodes||[]))});return mk(this,out)};
+    P.parent=function(s){var out=[];this.nodes.forEach(function(n){var p=n.parentNode;if(p&&p.nodeType===1)out.push(p)});out=uniq(out);if(s)out=out.filter(function(n){return matches(n,s)});return mk(this,out)};
+    P.parents=function(s){var out=[];this.nodes.forEach(function(n){var p=n.parentNode;while(p&&p.nodeType===1){out.push(p);p=p.parentNode}});out=uniq(out);if(s)out=out.filter(function(n){return matches(n,s)});return mk(this,out)};
+    P.closest=function(s){var out=[];this.nodes.forEach(function(n){var p=n;while(p&&p.nodeType===1){if(matches(p,s)){out.push(p);break}p=p.parentNode}});return mk(this,uniq(out))};
+    P.next=function(s){var out=[];this.nodes.forEach(function(n){var x=n.nextElementSibling;if(x&&(!s||matches(x,s)))out.push(x)});return mk(this,out)};
+    P.prev=function(s){var out=[];this.nodes.forEach(function(n){var x=n.previousElementSibling;if(x&&(!s||matches(x,s)))out.push(x)});return mk(this,out)};
+    P.nextAll=function(s){var out=[];this.nodes.forEach(function(n){var x=n.nextElementSibling;while(x){if(!s||matches(x,s))out.push(x);x=x.nextElementSibling}});return mk(this,uniq(out))};
+    P.prevAll=function(s){var out=[];this.nodes.forEach(function(n){var x=n.previousElementSibling;while(x){if(!s||matches(x,s))out.push(x);x=x.previousElementSibling}});return mk(this,uniq(out))};
+    P.siblings=function(s){var out=[];this.nodes.forEach(function(n){var p=n.parentNode;if(!p)return;Array.prototype.forEach.call(p.children||[],function(x){if(x!==n&&(!s||matches(x,s)))out.push(x)})});return mk(this,uniq(out))};
+    P.filter=function(s){var f=sel2fn(s);return mk(this,this.nodes.filter(function(n,i){return !!f.call(n,i,n)}))};
+    P.not=function(s){var f=sel2fn(s);return mk(this,this.nodes.filter(function(n,i){return !f.call(n,i,n)}))};
+    P.has=function(s){return mk(this,this.nodes.filter(function(n){return typeof s==="string"?qsa(n,s).length>0:(isNode(s)&&n!==s&&n.contains(s))}))};
+    P.is=function(s){var f=sel2fn(s);return this.nodes.some(function(n,i){return !!f.call(n,i,n)})};
+    P.hasClass=function(c){return this.nodes.some(function(n){return n.classList&&n.classList.contains(c)})};
+    P.addClass=function(c){this.nodes.forEach(function(n){if(n.classList)toStr(c).split(/\s+/).filter(Boolean).forEach(function(x){n.classList.add(x)})});return this};
+    P.removeClass=function(c){this.nodes.forEach(function(n){if(n.classList)toStr(c).split(/\s+/).filter(Boolean).forEach(function(x){n.classList.remove(x)})});return this};
+    P.index=function(s){var n=this.nodes[0];if(!n)return -1;if(s===undefined){var i=0;while((n=n.previousElementSibling))i++;return i}var set=s instanceof C?s.nodes:qsa(this._doc,s);return set.indexOf(n)};
+    P.attr=function(k,v){
+      if(k&&typeof k==="object"){this.nodes.forEach(function(n){if(n.setAttribute)for(var kk in k)n.setAttribute(kk,k[kk])});return this}
+      if(v===undefined){var n0=this.nodes[0];if(!n0||!n0.getAttribute)return undefined;var a=n0.getAttribute(k);return a===null?undefined:a}
+      this.nodes.forEach(function(n){if(n.setAttribute)n.setAttribute(k,v)});return this;
     };
-    window.addEventListener("message",onMsg);
-    frame.srcdoc=`<!doctype html><meta charset="utf-8"><script>
-      const pending=new Map();let rpcSeq=0;const TOKEN=${JSON.stringify(token)};
-      window.fetch=(url,options={})=>new Promise((resolve,reject)=>{const rpcId=++rpcSeq;pending.set(rpcId,{resolve,reject});parent.postMessage({token:TOKEN,rpc:true,rpcId,url:String(url),options:{method:options.method||'GET',headers:options.headers||{},body:options.body||null}},'*')});
-      window.addEventListener('message',async function(ev){const d=ev.data;if(!d)return;if(d.rpcId&&pending.has(d.rpcId)){const p=pending.get(d.rpcId);pending.delete(d.rpcId);if(d.error){p.reject(new Error(d.error));return}const body=String(d.body||'');p.resolve({ok:d.status>=200&&d.status<300,status:d.status,text:async()=>body,json:async()=>JSON.parse(body),headers:{get:()=>null}});return}if(d.token!==TOKEN)return;try{const blob=new Blob([d.code],{type:'text/javascript'});const url=URL.createObjectURL(blob);const mod=await import(url);let target=d.exportName?mod[d.exportName]:mod[d.moduleName];
-      const rpc=(rpcType,payload={})=>new Promise((resolve,reject)=>{const rpcId=++rpcSeq;pending.set(rpcId,{resolve,reject,raw:true});parent.postMessage({token:TOKEN,rpc:true,rpcType,rpcId,...payload},'*')});
-      const request=async(method,url,data,config={})=>{const headers={...(config.headers||{})};let body=data;if(data&&typeof data==='object'&&!(data instanceof FormData)){headers['Content-Type']=headers['Content-Type']||'application/json';body=JSON.stringify(data)}const res=await window.fetch(url,{method,headers,body});const txt=await res.text();let parsed=txt;try{parsed=JSON.parse(txt)}catch(_){}if(!res.ok)throw new Error('HTTP '+res.status);return {data:parsed,status:res.status,headers:res.headers,config};};
-      const axios={get:(url,c={})=>request('GET',url,null,c),post:(url,d,c={})=>request('POST',url,d,c),put:(url,d,c={})=>request('PUT',url,d,c),delete:(url,c={})=>request('DELETE',url,null,c),request:c=>request(c.method||'GET',c.url,c.data,c),create:()=>axios,defaults:{headers:{common:{}}}};
-      const cheerio={load:(html)=>{const doc=new DOMParser().parseFromString(String(html),'text/html');const wrap=(nodes)=>({length:nodes.length,each(fn){nodes.forEach((n,i)=>fn(i,wrap([n])));return this},find(sel){return wrap(nodes.flatMap(n=>Array.from(n.querySelectorAll(sel))))},first(){return wrap(nodes.slice(0,1))},eq(i){return wrap(nodes.slice(i,i+1))},toArray(){return nodes},text(){return nodes.map(n=>n.textContent||'').join('')},html(){return nodes[0]?.innerHTML??null},attr(k){return nodes[0]?.getAttribute(k)??null},map(fn){return nodes.map((n,i)=>fn(i,wrap([n])))}});const $=sel=>typeof sel==='string'?wrap(Array.from(doc.querySelectorAll(sel))):wrap(sel?[sel]:[]);$.root=()=>wrap([doc]);return $}};
-      const Crypto={randomUUID:()=>crypto.randomUUID(),digestStringAsync:async(algorithm,data,options={})=>{const name=String(algorithm).toUpperCase().replace('SHA256','SHA-256').replace('SHA1','SHA-1');const bytes=await crypto.subtle.digest(name,new TextEncoder().encode(String(data)));const arr=new Uint8Array(bytes);return options.encoding==='base64'?btoa(String.fromCharCode(...arr)):Array.from(arr).map(x=>x.toString(16).padStart(2,'0')).join('')}};
-      const kvStore={get:async key=>{const r=await rpc('kv',{action:'get',key});return r.body==='null'?undefined:JSON.parse(r.body)},set:async(key,value)=>{await rpc('kv',{action:'set',key,value})},delete:async key=>{const r=await rpc('kv',{action:'delete',key});return r.body==='true'},keys:async()=>JSON.parse((await rpc('kv',{action:'keys'})).body||'[]'),clear:async()=>{await rpc('kv',{action:'clear'})}};
-      d.args.providerContext={fetch:window.fetch,axios,Crypto,cheerio,commonHeaders:{},getBaseUrl:async()=>d.moduleBase||'',kvStore,openWebView:async()=>{throw new Error('Interactive provider WebView is not supported in this build')}};
-      if(typeof target==='function')target=await target(d.args);else if(d.exportName&&target===undefined)throw new Error('Export '+d.exportName+' not found');parent.postMessage({token:d.token,done:true,value:target===undefined?null:target},'*');URL.revokeObjectURL(url)}catch(err){parent.postMessage({token:d.token,error:String(err&&err.message||err)},'*')}});
-    <\/script>`;
-    frame.onload=()=>frame.contentWindow.postMessage({token,code,moduleName,exportName,args:{...args,providerValue:provider.value,moduleBase:provider.moduleBase}},"*");document.body.appendChild(frame);
+    P.removeAttr=function(k){this.nodes.forEach(function(n){if(n.removeAttribute)n.removeAttribute(k)});return this};
+    P.prop=function(k,v){if(v!==undefined){this.nodes.forEach(function(n){n[k]=v});return this}var n=this.nodes[0];if(!n)return undefined;if(k==="tagName"||k==="nodeName")return toStr(n.nodeName).toUpperCase();return n[k]};
+    P.data=function(k){var n=this.nodes[0];if(!n||!n.getAttribute)return undefined;if(k===undefined){var o={};Array.prototype.forEach.call(n.attributes||[],function(a){if(a.name.indexOf("data-")===0)o[a.name.slice(5)]=a.value});return o}var a=n.getAttribute("data-"+k);if(a===null)return undefined;try{return JSON.parse(a)}catch(e){return a}};
+    P.val=function(){var n=this.nodes[0];return n?(n.value!==undefined?n.value:n.getAttribute&&n.getAttribute("value")):undefined};
+    P.text=function(v){if(v!==undefined){this.nodes.forEach(function(n){n.textContent=v});return this}return this.nodes.map(function(n){return n.textContent||""}).join("")};
+    P.html=function(v){if(v!==undefined){this.nodes.forEach(function(n){if(n.nodeType===1)n.innerHTML=v});return this}var n=this.nodes[0];if(!n)return null;return n.nodeType===9?n.documentElement.innerHTML:(n.innerHTML!==undefined?n.innerHTML:null)};
+    P.outerHtml=function(){return this.nodes.map(function(n){return n.outerHTML||n.textContent||""}).join("")};
+    P.toString=function(){return this.outerHtml()};
+    P.remove=function(){this.nodes.forEach(function(n){if(n.parentNode)n.parentNode.removeChild(n)});return this};
+    P.empty=function(){this.nodes.forEach(function(n){if(n.nodeType===1)n.textContent=""});return this};
+    P.clone=function(){return mk(this,this.nodes.map(function(n){return n.cloneNode(true)}))};
+    P.trim=function(){return this.text().trim()};
+
+    function parse(html,opts){
+      var xml=!!(opts&&(opts.xmlMode||opts.xml));
+      var doc=new DOMParser().parseFromString(toStr(html),xml?"text/xml":"text/html");
+      if(xml&&doc.getElementsByTagName("parsererror").length)doc=new DOMParser().parseFromString(toStr(html),"text/html");
+      return doc;
+    }
+    function load(html,opts){
+      var doc=parse(html,opts);
+      var $=function(sel,ctx){
+        if(sel==null)return new C([],doc);
+        if(sel instanceof C)return sel;
+        if(typeof sel==="string"){
+          var s=sel.trim();
+          if(s.charAt(0)==="<"&&s.charAt(s.length-1)===">"){var t=doc.createElement("template");t.innerHTML=s;return new C(Array.prototype.slice.call(t.content.childNodes),doc)}
+          var roots=ctx==null?[doc]:(ctx instanceof C?ctx.nodes:(Array.isArray(ctx)?ctx:(typeof ctx==="string"?qsa(doc,ctx):[ctx])));
+          var out=[];roots.forEach(function(r){out=out.concat(qsa(r,s))});
+          return new C(docOrder(uniq(out)),doc);
+        }
+        if(Array.isArray(sel))return new C(sel.filter(isNode),doc);
+        if(isNode(sel))return new C([sel],doc);
+        return new C([],doc);
+      };
+      $.root=function(){return new C([doc],doc)};
+      $.html=function(x){if(x===undefined)return doc.documentElement?doc.documentElement.outerHTML:"";var c=x instanceof C?x:$(x);return c.outerHtml()};
+      $.xml=$.html;
+      $.text=function(x){return x===undefined?toStr(doc.documentElement&&doc.documentElement.textContent):(x instanceof C?x:$(x)).text()};
+      $.contains=function(a,b){return !!(a&&b&&a.contains&&a!==b&&a.contains(b))};
+      $.fn=P;
+      return $;
+    }
+    var api={load:load};api.default=api;return api;
+  })();
+
+  function unsupported(n){return function(){return Promise.reject(new Error("providerContext."+n+" is not supported by this app's Vega runtime"))}}
+  function lenient(target){return new Proxy(target,{get:function(t,p){if(p in t)return t[p];if(typeof p!=="string"||p==="then"||p==="toJSON"||p==="constructor")return undefined;return unsupported(p)}})}
+
+  window.fetch=function(url,options){
+    options=options||{};var h={};
+    if(options.headers){if(typeof options.headers.forEach==="function"&&!Array.isArray(options.headers))options.headers.forEach(function(v,k){h[k]=v});else Object.keys(options.headers).forEach(function(k){h[k]=options.headers[k]})}
+    var body=options.body==null?null:(typeof options.body==="string"?options.body:(options.body instanceof URLSearchParams?options.body.toString():JSON.stringify(options.body)));
+    return rpc("http",{method:toStr(options.method||"GET").toUpperCase(),url:toStr(url&&url.url?url.url:url),headers:h,body:body,timeout:20000}).then(function(r){
+      var t=toStr(r.body);
+      if(!r.status)throw new TypeError("Network request failed");
+      return {ok:r.status>=200&&r.status<300,status:r.status,statusText:"",url:toStr(url),headers:{get:function(k){var kk=Object.keys(r.headers||{}).filter(function(x){return x.toLowerCase()===toStr(k).toLowerCase()})[0];return kk?r.headers[kk]:null},forEach:function(f){Object.keys(r.headers||{}).forEach(function(k){f(r.headers[k],k)})}},text:function(){return Promise.resolve(t)},json:function(){return Promise.resolve().then(function(){return JSON.parse(t)})}};
+    });
+  };
+
+  function buildCtx(d){
+    var ax=makeAxios({headers:{common:{}}});
+    var kv={
+      get:function(k){return rpc("kv",{action:"get",key:k}).then(function(r){return r.body==="null"?undefined:JSON.parse(r.body)})},
+      set:function(k,v){return rpc("kv",{action:"set",key:k,value:v}).then(function(){})},
+      delete:function(k){return rpc("kv",{action:"delete",key:k}).then(function(r){return r.body==="true"})},
+      keys:function(){return rpc("kv",{action:"keys"}).then(function(r){return JSON.parse(r.body||"[]")})},
+      clear:function(){return rpc("kv",{action:"clear"}).then(function(){})}
+    };
+    var Crypto={randomUUID:function(){return crypto.randomUUID()},digestStringAsync:function(alg,data,o){o=o||{};var name=toStr(alg).toUpperCase().replace("SHA256","SHA-256").replace("SHA1","SHA-1").replace("SHA512","SHA-512").replace("SHA384","SHA-384");return crypto.subtle.digest(name,new TextEncoder().encode(toStr(data))).then(function(b){var a=new Uint8Array(b);return o.encoding==="base64"?btoa(String.fromCharCode.apply(null,a)):Array.prototype.map.call(a,function(x){return x.toString(16).padStart(2,"0")}).join("")})}};
+    var base={
+      axios:ax,cheerio:cheerio,commonHeaders:d.commonHeaders||{},
+      getBaseUrl:function(name){return rpc("baseurl",{name:name}).then(function(r){return r.body})},
+      Crypto:Crypto,kvStore:kv,fetch:window.fetch,
+      Aes:lenient({}),extractors:lenient({}),
+      openWebView:function(){return Promise.reject(new Error("Interactive provider WebView is not supported in this build"))}
+    };
+    return lenient(base);
+  }
+  function loadModule(name,mods,ctx,cache,axiosRef){
+    if(cache[name])return cache[name].exports;
+    var code=mods[name];
+    if(code==null)throw new Error('Module "'+name+'" is not available for this provider');
+    var module={exports:{}};cache[name]=module;
+    var req=function(id){
+      var key=toStr(id).replace(/^\.\//,"").replace(/\.js$/,"");
+      if(key==="axios")return ctx.axios;
+      if(key==="cheerio")return cheerio;
+      if(Object.prototype.hasOwnProperty.call(mods,key))return loadModule(key,mods,ctx,cache);
+      throw new Error('Cannot find module "'+id+'" in the Vega runtime');
+    };
+    var fn=new Function("exports","module","require","providerContext","console",code+"\n//# sourceURL=vega-"+name+".js");
+    fn(module.exports,module,req,ctx,console);
+    return module.exports;
+  }
+  async function run(d){
+    var ctx=buildCtx(d),cache={};
+    var exp=loadModule(d.moduleName,d.modules,ctx,cache);
+    var target=d.exportName?exp[d.exportName]:exp;
+    if(d.exportName&&target===undefined&&exp&&exp.default)target=exp.default[d.exportName];
+    if(d.exportName&&target===undefined)throw new Error('Export "'+d.exportName+'" not found in '+d.moduleName+".js");
+    if(typeof target==="function"){
+      var ac=new AbortController();
+      target=await target(Object.assign({},d.args||{},{providerContext:ctx,signal:ac.signal}));
+    }else target=await target;
+    if(target===undefined)return null;
+    try{return JSON.parse(JSON.stringify(target))}catch(e){throw new Error("Provider returned data that cannot be serialized")}
+  }
+  window.addEventListener("message",function(ev){
+    var d=ev.data;if(!d||typeof d!=="object")return;
+    if(d.rpcReply){var p=pending[d.rpcId];if(!p)return;delete pending[d.rpcId];if(d.error)p.rej(new Error(d.error));else p.res({status:d.status,body:d.body,headers:d.headers||{}});return}
+    if(d.init){TOKEN=d.token;run(d.init).then(function(v){post({done:true,value:v})},function(e){post({error:String(e&&e.message||e)})})}
+  });
+  parent.postMessage({ready:true},"*");
+}
+
+function vegaRun(provider,moduleName,exportName,args={},timeoutMs=30000){
+  return (async()=>{
+    const modules=await vegaLoadModules(provider.key);
+    if(!modules||!modules[moduleName])throw new Error(`Module ${moduleName}.js is not installed (open Settings and press Update on ${provider.display_name})`);
+    return await new Promise((resolve,reject)=>{
+      const frame=document.createElement("iframe");
+      frame.setAttribute("sandbox","allow-scripts");frame.style.cssText="display:none;width:0;height:0;border:0;position:absolute";
+      const token="vg"+Math.random().toString(36).slice(2)+Date.now().toString(36);
+      let finished=false;
+      const cleanup=()=>{finished=true;clearTimeout(timer);window.removeEventListener("message",onMsg);frame.remove()};
+      const timer=setTimeout(()=>{cleanup();reject(new Error(`${provider.display_name}: ${moduleName}.js timed out`))},timeoutMs);
+      const reply=(id,obj)=>{if(!finished&&frame.contentWindow)frame.contentWindow.postMessage({token,rpcReply:true,rpcId:id,...obj},"*")};
+      const onMsg=e=>{
+        if(e.source!==frame.contentWindow)return;
+        const d=e.data;if(!d||typeof d!=="object")return;
+        if(d.ready){frame.contentWindow.postMessage({init:{token,moduleName,exportName,args:{...args,providerValue:provider.value},modules,commonHeaders:VEGA_COMMON_HEADERS},token},"*");return}
+        if(d.token!==token)return;
+        if(d.rpc){(async()=>{try{
+          if(d.rpc==="http"){const r=await vegaHttp(d.method,d.url,d.headers,d.body,d.timeout||20000);reply(d.rpcId,{status:r.status,body:r.body,headers:r.headers});return}
+          if(d.rpc==="baseurl"){const u=await vegaGetBaseUrl(provider,d.name);reply(d.rpcId,{status:200,body:u});return}
+          if(d.rpc==="kv"){
+            const pre="vega_kv:"+provider.key+":",key=pre+String(d.key||"");let value=null;
+            if(d.action==="get")value=JSON.parse(localStorage.getItem(key)||"null");
+            else if(d.action==="set")localStorage.setItem(key,JSON.stringify(d.value));
+            else if(d.action==="delete"){localStorage.removeItem(key);value=true}
+            else if(d.action==="keys")value=Object.keys(localStorage).filter(k=>k.startsWith(pre)).map(k=>k.slice(pre.length));
+            else if(d.action==="clear"){Object.keys(localStorage).filter(k=>k.startsWith(pre)).forEach(k=>localStorage.removeItem(k));value=true}
+            reply(d.rpcId,{status:200,body:JSON.stringify(value)});return;
+          }
+          reply(d.rpcId,{error:"Unknown RPC "+d.rpc});
+        }catch(err){reply(d.rpcId,{error:String(err&&err.message||err)})}})();return}
+        if(d.error){cleanup();reject(new Error(d.error));return}
+        if(d.done){cleanup();resolve(d.value)}
+      };
+      window.addEventListener("message",onMsg);
+      frame.srcdoc='<!doctype html><meta charset="utf-8"><script>('+__vegaSandbox.toString()+')();<\/script>';
+      document.body.appendChild(frame);
+    });
+  })();
+}
+
+// ---------- provider API wrappers ----------
+async function vegaGetCatalog(p){const r=await vegaRun(p,"catalog","catalog",{});const c=r&&r.catalog?r.catalog:r;return Array.isArray(c)?c:[]}
+async function vegaGetPosts(p,filter,pageNo){const r=await vegaRun(p,"posts","getPosts",{filter,page:pageNo||1,providerValue:p.value});return Array.isArray(r)?r:[]}
+async function vegaSearchPosts(p,query,pageNo){
+  return vegaMem(VEGA_MEM.search,p.key+"|"+String(query).toLowerCase()+"|"+(pageNo||1),10*60*1000,async()=>{
+    const r=await vegaRun(p,"posts","getSearchPosts",{searchQuery:query,page:pageNo||1,providerValue:p.value},25000);
+    return Array.isArray(r)?r:[];
   });
 }
-async function vegaGetCatalog(p){let r=await vegaRun(p,"catalog",null,{});let c=r?.catalog??r;if(typeof c==="function")c=await c();return Array.isArray(c)?c:[]}
-async function vegaGetPosts(p,filter,pageNo){let r=await vegaRun(p,"posts","getPosts",{filter,page:pageNo,providerValue:p.value});return Array.isArray(r)?r:[]}
-function vegaMapPost(x,p,i){return {id:x.id||x.link||`${p.value}-${i}`,title:x.title||x.name||"Untitled",image:x.image||x.poster||x.posterUrl||"",background:x.background||x.image||x.poster||"",description:x.description||x.plot||"",releaseInfo:x.releaseInfo||x.year||"",type:x.type||"movie",link:x.link||x.url||x.id,source:"vega",providerKey:p.key,providerValue:p.value,_vegaProvider:true}}
-async function vegaGetStreams(p,link,type){let r=await vegaRun(p,"stream","getStream",{link,type,providerValue:p.value,isDownload:false});return Array.isArray(r)?r:[]}
-// Restore saved repositories and installed modules; auto-fetch only sources already saved.
+function vegaGetMeta(p,link){return vegaMem(VEGA_MEM.meta,p.key+"|"+link,15*60*1000,async()=>{const r=await vegaRun(p,"meta","getMeta",{link,provider:p.value,providerValue:p.value},30000);return r&&typeof r==="object"?r:{}})}
+function vegaGetEpisodes(p,url){return vegaMem(VEGA_MEM.episodes,p.key+"|"+url,15*60*1000,async()=>{try{const r=await vegaRun(p,"episodes","getEpisodes",{url,providerValue:p.value},30000);return Array.isArray(r)?r:[]}catch(e){if(/not installed|not found/i.test(e.message))return [];throw e}})}
+async function vegaGetStreamRaw(p,link,type){const r=await vegaRun(p,"stream","getStream",{link,type:type||"movie",providerValue:p.value,isDownload:false},40000);return Array.isArray(r)?r:[]}
+function vegaCleanTitle(t){let s=String(t||"").replace(/^\s*download\s+/i,"");const m=/\s*[\(\[]?\b(19[5-9]\d|20[0-4]\d)\b/.exec(s);if(m&&m.index>0)s=s.slice(0,m.index);else s=s.replace(/\s*(?:\d{3,4}p|4k|web-?dl|blu-?ray|hdrip|webrip|dual audio|hindi|\[).*$/i,"");return s.replace(/[\s\-–:|(\[]+$/,"").trim()||String(t||"")}
+function vegaMapPost(x,p,i){return {id:x.id||x.link||`${p.value}-${i}`,title:vegaCleanTitle(x.title||x.name)||"Untitled",image:x.image||x.poster||x.posterUrl||"",background:x.background||x.image||x.poster||"",description:x.description||x.plot||"",releaseInfo:x.releaseInfo||x.year||vegaYearOf(x.title)||"",type:x.type||"movie",link:x.link||x.url||x.id,source:"vega",providerKey:p.key,providerValue:p.value,_vegaProvider:true}}
+
+// ---------- helpers: quality, titles, episodes ----------
+function vegaYearOf(t){const m=String(t||"").match(/\b(19[5-9]\d|20[0-4]\d)\b/);return m?m[1]:""}
+function vegaSnapQ(n){n=+n;if(!n)return 0;if(n>=1900)return 2160;if(n>=1000)return 1080;if(n>=650)return 720;if(n>=420)return 480;return 360}
+function vegaQualityOf(x){
+  if(x==null)return 0;
+  const s=String(x);let m=s.match(/\b(2160|1440|1080|720|576|480|360)\s*p?\b/i);if(m)return vegaSnapQ(m[1]);
+  if(/\b4k\b|uhd/i.test(s))return 2160;
+  m=s.match(/(\d{3,4})\s*p/i);return m?vegaSnapQ(m[1]):0;
+}
+function vegaNormalizeStreams(arr){
+  const out=[],seen=new Set();
+  for(const x of (Array.isArray(arr)?arr:[])){
+    if(!x)continue;
+    const url=String(x.link||x.url||x.file||"").trim();
+    if(!/^https?:\/\//i.test(url)||seen.has(url))continue;seen.add(url);
+    const t=String(x.type||x.format||"").toLowerCase(),clean=url.split("?")[0].toLowerCase();
+    const format=/m3u8|hls/.test(t)||clean.endsWith(".m3u8")?"M3U8":(/mpd|dash/.test(t)||clean.endsWith(".mpd")?"DASH":"MP4");
+    const q=vegaSnapQ(x.quality)||vegaQualityOf(`${x.server||""} ${x.name||""} ${x.title||""}`)||vegaQualityOf(url);
+    const headers={};if(x.headers&&typeof x.headers==="object")Object.keys(x.headers).forEach(k=>{if(x.headers[k]!=null)headers[k]=String(x.headers[k])});
+    const subs=(Array.isArray(x.subtitles)?x.subtitles:[]).map(s=>({url:String(s&&(s.uri||s.url||s.file)||""),lang:String(s&&(s.language||s.lang)||"und"),label:String(s&&(s.title||s.label||s.language)||"Subtitle")})).filter(s=>/^https?:\/\//i.test(s.url));
+    out.push({url,format,resolutions:q?String(q):"",headers,name:String(x.server||x.name||x.title||""),subs});
+  }
+  return out;
+}
+function vegaScorePost(post,title,year,isSeries){
+  const t=nrm(post&&post.title),q=nrm(title);if(!t||!q)return 0;
+  let s=0;
+  if(t===q)s=100;
+  else if(t.startsWith(q+" "))s=82;
+  else if((" "+t+" ").includes(" "+q+" "))s=62;
+  else{const qs=new Set(q.split(" ")),ts=t.split(" ");const hit=ts.filter(w=>qs.has(w)).length;const cov=qs.size?hit/qs.size:0;if(cov>=0.99&&qs.size>=2)s=50}
+  if(s&&year&&!isSeries){const ys=String(post.title||"").match(/\b(19|20)\d{2}\b/g)||[];if(ys.includes(String(year)))s+=15;else if(ys.length)s-=25}
+  return s;
+}
+function vegaEpMatch(title,ep){
+  const n=+ep;if(!n)return false;const t=String(title||"");
+  return new RegExp(`(?<![a-z])(?:episode|ep|e)[\\s._-]*0*${n}(?!\\d)`,"i").test(t)||new RegExp(`^\\s*0*${n}\\s*$`).test(t)||new RegExp(`^\\s*0*${n}\\s*[-–.)]`).test(t);
+}
+function vegaPickEpisode(eps,ep){
+  if(!Array.isArray(eps)||!eps.length)return null;
+  return eps.find(x=>x&&x.link&&vegaEpMatch(x.title,ep))||eps[ep-1]||null;
+}
+function vegaSeasonRe(se){return new RegExp(`(?:season\\s*0*${se}(?!\\d)|(?<![a-z])s0*${se}(?!\\d))`,"i")}
+
+// Resolve a provider post link to playable streams: getMeta -> linkList -> (getEpisodes) -> getStream.
+async function vegaResolveStreams(p,postLink,opt={}){
+  const se=+opt.se||0,ep=+opt.ep||1;
+  const meta=await vegaGetMeta(p,postLink);
+  const list=Array.isArray(meta.linkList)?meta.linkList.filter(Boolean):[];
+  const qOf=e=>vegaQualityOf(`${e.quality||""} ${e.title||""}`);
+  let entries=list.slice().sort((a,b)=>qOf(b)-qOf(a));
+  let tasks=[];
+  if(!entries.length){tasks=[{link:postLink,type:se?"series":(opt.type||"movie")}]}
+  else if(se>0){
+    const re=vegaSeasonRe(se);
+    const labelled=entries.filter(e=>/season\s*\d+|(?<![a-z])s\d{1,2}(?!\d)/i.test(e.title||""));
+    if(labelled.length)entries=entries.filter(e=>re.test(e.title||""));
+    const found=await Promise.all(entries.slice(0,4).map(async e=>{
+      try{
+        const eps=e.episodesLink?await vegaGetEpisodes(p,e.episodesLink):(e.directLinks||[]).map(d=>({title:d.title,link:d.link}));
+        const hit=vegaPickEpisode(eps,ep);return hit&&hit.link?{link:hit.link,type:"series"}:null;
+      }catch(err){LAST_VEGA_ERR=`${p.display_name}: ${String(err.message||err).slice(0,80)}`;return null}
+    }));
+    tasks=found.filter(Boolean);
+  }else{
+    for(const e of entries.slice(0,3)){for(const d of (e.directLinks||[]).filter(d=>d&&d.link).slice(0,2))tasks.push({link:d.link,type:d.type||opt.type||"movie"})}
+  }
+  const uniqTasks=tasks.filter((t,i)=>tasks.findIndex(x=>x.link===t.link)===i).slice(0,5);
+  if(!uniqTasks.length)throw new Error(`no ${se?"episode":"download"} links found`);
+  const res=await Promise.allSettled(uniqTasks.map(t=>vegaMem(VEGA_MEM.stream,p.key+"|"+t.link,10*60*1000,()=>vegaGetStreamRaw(p,t.link,t.type))));
+  let all=[];res.forEach(r=>{if(r.status==="fulfilled")all=all.concat(r.value);else LAST_VEGA_ERR=`${p.display_name}: ${String(r.reason&&r.reason.message||r.reason).slice(0,90)}`});
+  const streams=vegaNormalizeStreams(all);
+  if(!streams.length&&!LAST_VEGA_ERR)LAST_VEGA_ERR=`${p.display_name}: provider returned no playable links`;
+  return streams.sort((a,b)=>(+b.resolutions||0)-(+a.resolutions||0));
+}
+async function vegaGetStreams(p,link,opt){return vegaResolveStreams(p,link,typeof opt==="object"&&opt?opt:{type:opt})}
+
+// Episode list for the detail screen of a series coming from a Vega catalogue.
+async function vegaBuildVideos(p,meta){
+  const list=Array.isArray(meta.linkList)?meta.linkList:[];const seasons=new Map();
+  list.forEach(e=>{const m=/season\s*0*(\d+)|(?<![a-z])s0*(\d{1,2})(?!\d)/i.exec(String(e.title||""));const n=m?+(m[1]||m[2]):1;if(!seasons.has(n))seasons.set(n,[]);seasons.get(n).push(e)});
+  const out=[];
+  await Promise.all([...seasons.entries()].slice(0,8).map(async([n,entries])=>{
+    for(const e of entries.slice(0,2)){
+      try{
+        const eps=e.episodesLink?await vegaGetEpisodes(p,e.episodesLink):(e.directLinks||[]).map(d=>({title:d.title,link:d.link}));
+        if(eps.length){eps.forEach((x,i)=>{const m=/(?<![a-z])(?:episode|ep|e)[\s._-]*0*(\d+)/i.exec(String(x.title||""));out.push({season:n,episode:m?+m[1]:i+1,title:String(x.title||"")})});return}
+      }catch(_){}
+    }
+  }));
+  const seen=new Set();
+  return out.filter(v=>{const k=v.season+"x"+v.episode;if(seen.has(k))return false;seen.add(k);return true}).sort((a,b)=>a.season-b.season||a.episode-b.episode);
+}
+
+// ---------- hook for resolveOneTitle(): search every enabled Vega provider ----------
+async function resolveVegaProviders(title,year){
+  LAST_VEGA_ERR="";
+  const provs=vegaEnabledProviders();if(!provs.length)return [];
+  let isSeries=false;try{isSeries=D&&D.type==="series"}catch(_){}
+  const found=[];
+  const jobs=provs.map(async(p,order)=>{
+    try{
+      const posts=await vegaSearchPosts(p,title,1);
+      let best=null,bs=0;
+      for(const x of posts){const s=vegaScorePost(x,title,year,isSeries);if(s>bs&&x&&x.link){bs=s;best=x}}
+      if(best&&bs>=50)found.push({score:bs,order,ver:{provider:"vega",lang:`${p.display_name} (Vega)`,subjectId:best.link,detailPath:best.link,base:"",vegaKey:p.key,vegaLink:best.link,vegaTitle:best.title}});
+    }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,80)}`}
+  });
+  await Promise.race([Promise.allSettled(jobs),new Promise(r=>setTimeout(r,15000))]);
+  return found.sort((a,b)=>(b.score-a.score)||(a.order-b.order)).map(x=>x.ver);
+}
+// Used by requestPlay() for versions created above.
+async function vegaRequestPlay(v,se,ep){
+  const p=vegaFind(v.vegaKey);
+  if(!p||!p.installed){LAST_VEGA_ERR="Vega provider is no longer installed";return null}
+  try{
+    let type="movie";try{type=D&&D.type==="series"?"series":"movie"}catch(_){}
+    const streams=await vegaResolveStreams(p,v.vegaLink||v.subjectId,{type,se,ep});
+    if(!streams.length)return null;
+    return {code:0,data:{hasResource:true,streams}};
+  }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,90)}`;LOG.push("Vega: "+LAST_VEGA_ERR);return null}
+}
+
+// ---------- startup: migrate old localStorage module blobs, clean state, render ----------
 vegaRender();
-if(!VEGA_SOURCES.length){vegaMsg("Add the Vega repository to discover providers.")}
+(async function vegaInit(){
+  try{
+    let dirty=false;
+    for(const p of VEGA_INSTALLED){
+      if(p.modules&&typeof p.modules==="object"){try{await vegaStoreModules(p.key,p.modules)}catch(e){}delete p.modules;dirty=true}
+      if(p.installed&&!(await vegaLoadModules(p.key))){p.installed=false;p.enabled=false;dirty=true}
+      if(!p.installed&&p.enabled){p.enabled=false;dirty=true}
+      if(p.source&&p.source.providers){const {providers,...lite}=p.source;p.source=lite;dirty=true}
+      if(p.source&&!p.source.mirrors){p.source.mirrors=[{base:p.source.url,ref:""}];p.source.mirrorIdx=0;dirty=true}
+    }
+    VEGA_SOURCES.forEach(s=>{if(!s.mirrors){s.mirrors=[{base:s.url,ref:""}];s.mirrorIdx=0;dirty=true}});
+    if(dirty)try{vegaSave()}catch(e){}
+  }catch(e){}
+  vegaRender();
+  if(!VEGA_SOURCES.length)vegaMsg("Add the Vega repository to discover providers.");
+})();
 </script>
 </body>
 </html>

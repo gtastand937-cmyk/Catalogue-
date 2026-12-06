@@ -56,6 +56,8 @@ class PlayerActivity : AppCompatActivity() {
     private lateinit var playerView: PlayerView
     private lateinit var sources: List<Triple<String, String, Int>> // url, type, quality
     private var subs: List<Triple<String, String, String>> = emptyList()
+    // Per-stream request headers supplied by external (Vega) providers, keyed by stream URL
+    private val urlHeaders = HashMap<String, Map<String, String>>()
     private var base = "https://officialmoviebox.com"
     private var title = ""
     private var baseTitle = ""
@@ -110,6 +112,12 @@ class PlayerActivity : AppCompatActivity() {
         1 -> mapOf("Referer" to "$base/")
         2 -> mapOf("Referer" to "https://www.febbox.com/", "Origin" to "https://www.febbox.com")
         else -> emptyMap()
+    }
+
+    // Provider-supplied headers win; the MovieBox header variants stay as the retry ladder.
+    private fun headersFor(url: String?): Map<String, String> {
+        val own = if (url != null) urlHeaders[url].orEmpty() else emptyMap()
+        return if (own.isNotEmpty() && vi == 0) own else variantHeaders(vi) + own
     }
 
     private fun say(s: String) {
@@ -186,7 +194,14 @@ class PlayerActivity : AppCompatActivity() {
         val sa = d.getJSONArray("sources")
         sources = (0 until sa.length()).map {
             val o = sa.getJSONObject(it)
-            Triple(o.getString("url"), o.optString("type", "mp4"), o.optInt("q", 0))
+            val u = o.getString("url")
+            val hj = o.optJSONObject("headers")
+            if (hj != null && hj.length() > 0) {
+                val hm = HashMap<String, String>()
+                hj.keys().forEach { k -> hm[k] = hj.optString(k) }
+                urlHeaders[u] = hm
+            }
+            Triple(u, o.optString("type", "mp4"), o.optInt("q", 0))
         }
         rebuildOrder()
         oi = 0
@@ -471,7 +486,7 @@ class PlayerActivity : AppCompatActivity() {
     private fun switchDubInPlace(which: Int) {
         if (switchingDub) return
         val ver = dubVers.getOrNull(which)
-        if (ver == null || ver.subjectId.isEmpty() || ver.provider == "castle" || ver.provider == "showbox") {
+        if (ver == null || ver.subjectId.isEmpty() || ver.provider == "castle" || ver.provider == "showbox" || ver.provider == "vega") {
             // Fallback to legacy return if dubVers weren't provided
             setResult(RESULT_OK, Intent()
                 .putExtra("dub", which)
@@ -561,6 +576,10 @@ class PlayerActivity : AppCompatActivity() {
         val ver = dubVers.getOrNull(dubIdx) ?: dubVers.firstOrNull()
         val subjId = ver?.subjectId ?: ""
         val dp = ver?.detailPath?.ifEmpty { detailPath } ?: detailPath
+        if (ver?.provider == "vega") {
+            Toast.makeText(this, "Go back and pick the next episode from the list", Toast.LENGTH_LONG).show()
+            return
+        }
         if (subjId.isEmpty() || dp.isEmpty()) {
             Toast.makeText(this, "Episode info unavailable", Toast.LENGTH_SHORT).show()
             return
@@ -709,7 +728,7 @@ class PlayerActivity : AppCompatActivity() {
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15000)
             .setReadTimeoutMs(20000)
-            .setDefaultRequestProperties(variantHeaders(vi))
+            .setDefaultRequestProperties(headersFor(sources.getOrNull(si)?.first))
 
         val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
         val renderers = buildRenderersFactory()
