@@ -795,6 +795,8 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
         </div>
         <button class="set-switch on" id="prov4kBtn" role="switch" aria-checked="true" aria-label="4KHDHub"></button>
       </div>
+      <div id="vegaMessage" role="status" class="set-hint" style="padding:10px 14px">Preparing built-in streaming providers…</div>
+      <div id="vegaProvidersList" style="padding:0 14px 12px"></div>
       <div class="set-field">
         <label for="sbCookieInp">Showbox / FebBox Cookie (Optional)</label>
         <span class="set-hint">Paste FebBox "ui" cookie if free daily bandwidth is reached</span>
@@ -803,22 +805,6 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
     </div>
   </div>
 
-  <div class="set-group" id="vegaManagerGroup">
-    <div class="set-title">External Provider Repositories</div>
-    <div class="cardbox" style="padding:14px">
-      <div style="font-size:12px;color:var(--mu);line-height:1.5;margin-bottom:10px">Add Vega-compatible provider repositories. A manifest lists providers; each provider's catalog, posts, metadata and stream modules are installed separately.</div>
-      <input id="vegaSourceInput" class="vega-input" autocomplete="url" spellcheck="false" placeholder="Repository URL or manifest.json URL" value="https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/manifest.json">
-      <div style="display:flex;gap:8px;margin-top:9px">
-        <button class="vega-action" id="vegaAddSource" style="flex:1">＋ Add / Load Repository</button>
-        <button class="vega-action" id="vegaRefreshSources">↻ Refresh</button>
-      </div>
-      <div id="vegaMessage" role="status" style="font-size:11px;color:var(--mu);margin:10px 0 4px">No external repositories loaded.</div>
-      <div id="vegaSourcesList"></div>
-      <div style="height:1px;background:var(--line);margin:12px 0"></div>
-      <b style="font-size:13px">Available Providers</b>
-      <div id="vegaProvidersList" style="margin-top:6px"><small style="color:var(--mu)">Add a repository to discover providers.</small></div>
-    </div>
-  </div>
 
   <div class="set-group">
     <div class="set-title">Safety &amp; Parental</div>
@@ -3022,32 +3008,16 @@ function vegaSig(){return vegaEnabledProviders().map(p=>p.key+"@"+(p.version||""
 
 // ---------- settings UI (same DOM ids / classes as before) ----------
 function vegaRender(){
-  const src=$("#vegaSourcesList"),list=$("#vegaProvidersList");if(!src||!list)return;
-  src.innerHTML=VEGA_SOURCES.map((s,i)=>`<div class="vega-provider"><div class="vega-provider-info"><b>${esc(s.label||s.key)}</b><small>${esc(s.manifestUrl)}</small></div><button class="vega-switch" data-vega-refresh="${i}">Refresh</button><button class="vega-switch" data-vega-remove-source="${i}">Remove</button></div>`).join("")||'<small style="color:var(--mu)">No repositories saved.</small>';
-  list.innerHTML=VEGA_INSTALLED.map((p,i)=>`<div class="vega-provider">${p.icon?`<img class="vega-icon" src="${esc(p.icon)}" onerror="this.style.display='none'">`:'<div class="vega-icon" style="display:grid;place-items:center">▶</div>'}<div class="vega-provider-info"><b>${esc(p.display_name)}</b><small>v${esc(p.version||"?")} · ${esc(p.value)}</small><div class="vega-status">${p.installed?"Installed":"Not installed"}${p.installed&&p.availableVersion&&p.availableVersion!==p.version?" · update "+esc(p.availableVersion):""}${p.manifestDisabled?" · disabled by manifest":""}</div></div><div class="vega-actions">${p.installed?`<button class="vega-switch ${p.enabled?"on":""}" data-vega-toggle="${i}">${p.enabled?"ON":"OFF"}</button>`:`<button class="vega-switch" data-vega-install="${i}">Install</button>`}${p.installed?`<button class="vega-switch" data-vega-update="${i}">Update</button>`:""}<button class="vega-switch" data-vega-remove="${i}">×</button></div></div>`).join("")||'<small style="color:var(--mu)">No providers found. Add a repository above.</small>';
+  const list=$("#vegaProvidersList");if(!list)return;
+  list.innerHTML=VEGA_INSTALLED.map((p,i)=>`<div class="vega-provider">${p.icon?`<img class="vega-icon" src="${esc(p.icon)}" onerror="this.style.display='none'">`:'<div class="vega-icon" style="display:grid;place-items:center">▶</div>'}<div class="vega-provider-info"><b>${esc(p.display_name)}</b><small>v${esc(p.version||"?")} · ${esc(p.value)}</small><div class="vega-status">${p.installed?"Installed":"Not installed"}${p.installed&&p.availableVersion&&p.availableVersion!==p.version?" · update "+esc(p.availableVersion):""}${p.manifestDisabled?" · disabled by manifest":""}</div></div><div class="vega-actions">${p.installed?`<button class="vega-switch ${p.enabled?"on":""}" data-vega-toggle="${i}">${p.enabled?"ON":"OFF"}</button>`:`<span class="vega-status">Installing…</span>`}</div></div>`).join("")||'<small style="color:var(--mu)">No integrated providers are available yet. Check your connection and retry.</small>';
   try{tabs()}catch(e){}
 }
 function vegaMsg(msg,error=false){const el=$("#vegaMessage");if(el){el.textContent=msg;el.style.color=error?"#ff9b8f":"var(--mu)"}}
-async function vegaRefreshSource(i){const s=VEGA_SOURCES[i];if(!s)return;const n=await vegaLoadSource(s.input||s.manifestUrl);vegaMsg(`Updated ${n} provider entries from ${s.label}.`)}
-$("#vegaAddSource").onclick=async()=>{const input=$("#vegaSourceInput").value.trim();if(!input)return vegaMsg("Enter a repository or manifest URL.",true);const b=$("#vegaAddSource");b.disabled=true;b.textContent="Loading…";try{const n=await vegaLoadSource(input);vegaMsg(`Loaded ${n} providers. Tap Install on a provider to enable its catalogue and streams.`)}catch(e){vegaMsg(e.message||"Could not load repository",true)}finally{b.disabled=false;b.textContent="＋ Add / Load Repository"}};
-$("#vegaRefreshSources").onclick=async()=>{for(let i=0;i<VEGA_SOURCES.length;i++){try{await vegaRefreshSource(i)}catch(e){vegaMsg(e.message,true)}}};
-$("#vegaSourcesList").onclick=async e=>{
-  const r=e.target.closest("[data-vega-refresh]");
-  if(r){try{await vegaRefreshSource(+r.dataset.vegaRefresh)}catch(x){vegaMsg(x.message,true)}return}
-  const d=e.target.closest("[data-vega-remove-source]");
-  if(d){const i=+d.dataset.vegaRemoveSource;const src=VEGA_SOURCES[i];if(!src)return;VEGA_SOURCES.splice(i,1);
-    const gone=VEGA_INSTALLED.filter(p=>p.source&&p.source.key===src.key);gone.forEach(p=>vegaDeleteModules(p.key));
-    vegaSetInstalled(VEGA_INSTALLED.filter(p=>!(p.source&&p.source.key===src.key)));
-    if(gone.some(p=>p.key===VEGA_ACTIVE)){VEGA_ACTIVE="";mode="cat"}
-    vegaClearMem();vegaSave();vegaRender();vegaMsg("Repository removed.")}
-};
 $("#vegaProvidersList").onclick=async e=>{
   const b=e.target.closest("button");if(!b)return;
   const i=Number(b.dataset.vegaInstall??b.dataset.vegaUpdate??b.dataset.vegaToggle??b.dataset.vegaRemove);const p=VEGA_INSTALLED[i];if(!p)return;
   if(b.dataset.vegaToggle!==undefined){p.enabled=!p.enabled;vegaSave();vegaRender();if(!p.enabled&&VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat";tabs();reset()}return}
-  if(b.dataset.vegaRemove!==undefined){vegaDeleteModules(p.key);vegaClearMem(p);VEGA_INSTALLED.splice(i,1);if(VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat"}vegaSave();vegaRender();reset();return}
-  b.disabled=true;b.textContent="…";
-  try{await vegaInstall(p);vegaMsg(`${p.display_name} installed and enabled.`)}catch(x){vegaMsg(`${p.display_name}: ${x.message}`,true)}finally{vegaRender()}
+  if(b.dataset.vegaInstall!==undefined||b.dataset.vegaUpdate!==undefined)return;
 };
 
 // ---------- native HTTP for provider code ----------
@@ -3575,7 +3545,7 @@ async function vegaRequestPlay(v,se,ep){
   }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,90)}`;LOG.push("Vega: "+LAST_VEGA_ERR);return null}
 }
 
-// ---------- startup: migrate old localStorage module blobs, clean state, render ----------
+// ---------- startup: migrate, bootstrap the built-in provider catalog, install every provider ----------
 vegaRender();
 (async function vegaInit(){
   try{
@@ -3589,9 +3559,31 @@ vegaRender();
     }
     VEGA_SOURCES.forEach(s=>{if(!s.mirrors){s.mirrors=[{base:s.url,ref:""}];s.mirrorIdx=0;dirty=true}});
     if(dirty)try{vegaSave()}catch(e){}
-  }catch(e){}
-  vegaRender();
-  if(!VEGA_SOURCES.length)vegaMsg("Add the Vega repository to discover providers.");
+    const defaultSource=vegaSourceFromInput(VEGA_DEFAULT_MANIFEST);
+    if(!VEGA_SOURCES.some(x=>x.manifestUrl===defaultSource.manifestUrl||x.input===VEGA_DEFAULT_MANIFEST)){
+      vegaMsg("Loading integrated provider catalog…");
+      await vegaLoadSource(VEGA_DEFAULT_MANIFEST);
+    }
+    const pending=VEGA_INSTALLED.filter(p=>!p.installed);
+    let cursor=0,failed=0;
+    async function worker(){
+      while(cursor<pending.length){
+        const p=pending[cursor++];
+        try{await vegaInstall(p);p.enabled=true}
+        catch(e){failed++;p.enabled=false;LOG.push("Provider install "+p.display_name+": "+String(e.message||e))}
+        try{vegaSave()}catch(e){}
+        vegaRender();
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(4,pending.length)},worker));
+    VEGA_INSTALLED.forEach(p=>{if(p.installed)p.enabled=true});
+    vegaSave();vegaRender();
+    vegaMsg(`${VEGA_INSTALLED.filter(p=>p.installed).length} integrated providers ready${failed?` · ${failed} unavailable`:``}.`);
+  }catch(e){
+    vegaMsg("Integrated provider catalog could not load. Check your connection and restart the app.",true);
+    LOG.push("Provider bootstrap: "+String(e.message||e));
+    vegaRender();
+  }
 })();
 </script>
 </body>
