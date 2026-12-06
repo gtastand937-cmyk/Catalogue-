@@ -701,10 +701,10 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 /* Vega-compatible external provider manager */
 .vega-input{width:100%;background:#0b0a08;color:var(--tx);border:1px solid var(--line);border-radius:11px;padding:12px;font-size:13px;outline:none}
 .vega-action{border:1px solid #80652b;background:linear-gradient(135deg,#33270e,#17130b);color:#f1d58a;border-radius:10px;padding:10px 13px;font-weight:700;font-size:12px}
-.vega-provider{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
-.vega-provider:last-child{border-bottom:0}.vega-icon{width:42px;height:42px;flex:0 0 42px;border-radius:12px;object-fit:cover;background:linear-gradient(145deg,#3c321e,#17130b);border:1px solid rgba(214,176,92,.28);color:#f1d58a;font-size:14px;font-weight:900}
+.vega-provider{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.vega-provider:last-child{border-bottom:0}.vega-icon{width:38px;height:38px;border-radius:9px;object-fit:cover;background:#242018}
 .vega-provider-info{min-width:0;flex:1}.vega-provider-info b{display:block;font-size:13px}.vega-provider-info small{color:var(--mu);font-size:11px;display:block;overflow-wrap:anywhere}
-.vega-status{font-size:11px;color:#c9a85a;margin-top:3px}.vega-actions{display:flex;gap:6px;align-items:center}.vega-switch{min-width:54px;border:1px solid var(--line);background:#26221a;color:#d7c18b;border-radius:9px;padding:9px 11px;font-size:11px;font-weight:800}
+.vega-status{font-size:11px;color:#c9a85a;margin-top:3px}.vega-actions{display:flex;gap:6px;align-items:center}.vega-switch{border:1px solid var(--line);background:#26221a;color:#d7c18b;border-radius:8px;padding:7px 9px;font-size:11px}
 .vega-switch.on{background:#453512;border-color:#9b792e;color:#ffe4a0}
 
 </style>
@@ -760,10 +760,51 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
   <div class="set-group">
     <div class="set-title">Streaming Providers</div>
     <div class="cardbox">
-      <div id="vegaMessage" role="status" class="set-hint" style="padding:12px 14px">Preparing streaming providers…</div>
-      <div id="vegaProvidersList" style="padding:0 14px 8px"></div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Castle</b>
+          <small>CastleTV provider (1080p/720p/480p direct &amp; multi-dub)</small>
+        </div>
+        <button class="set-switch on" id="provCastleBtn" role="switch" aria-checked="true" aria-label="Castle"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>MovieBox</b>
+          <small>Mobile BFF provider (direct MP4 &amp; backup streams)</small>
+        </div>
+        <button class="set-switch on" id="provMobileBtn" role="switch" aria-checked="true" aria-label="MovieBox"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Moviebox web</b>
+          <small>Web provider (officialmoviebox.com)</small>
+        </div>
+        <button class="set-switch on" id="provWebBtn" role="switch" aria-checked="true" aria-label="Moviebox web"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>Showbox</b>
+          <small>Showbox / FebBox direct stream provider</small>
+        </div>
+        <button class="set-switch on" id="provShowboxBtn" role="switch" aria-checked="true" aria-label="Showbox"></button>
+      </div>
+      <div class="set-row">
+        <div class="set-row-text">
+          <b>4KHDHub</b>
+          <small>4KHDHub / HubCloud / HubCDN direct 4K &amp; 1080p streams</small>
+        </div>
+        <button class="set-switch on" id="prov4kBtn" role="switch" aria-checked="true" aria-label="4KHDHub"></button>
+      </div>
+      <div id="vegaMessage" role="status" class="set-hint" style="padding:10px 14px">Preparing built-in streaming providers…</div>
+      <div id="vegaProvidersList" style="padding:0 14px 12px"></div>
+      <div class="set-field">
+        <label for="sbCookieInp">Showbox / FebBox Cookie (Optional)</label>
+        <span class="set-hint">Paste FebBox "ui" cookie if free daily bandwidth is reached</span>
+        <input id="sbCookieInp" type="password" placeholder="eyJ... (optional)">
+      </div>
     </div>
   </div>
+
 
   <div class="set-group">
     <div class="set-title">Safety &amp; Parental</div>
@@ -952,7 +993,16 @@ function findDetail(v,seen=new Set()){
 // Tier 1 (EXPLICIT_BLOCK): sex, nudity, hot, kiss, erotic, porn -> permanently hidden from catalogue & search.
 // Tier 2 (MATURE_RATING): normal 18+ / R / TV-MA / Horror titles -> kept visible, asks confirmation before playing.
 let STRICT=true;try{STRICT=localStorage.getItem("safe2")!=="0"}catch(e){}
-try{localStorage.removeItem("sb_cookie");localStorage.removeItem("prov_castle");localStorage.removeItem("prov_mobile");localStorage.removeItem("prov_web");localStorage.removeItem("prov_showbox");localStorage.removeItem("prov_4k")}catch(e){}
+let PROV_CASTLE=true,PROV_MOBILE=true,PROV_WEB=true,PROV_SHOWBOX=true,PROV_4K=true;
+let SB_COOKIE="";
+try{
+  PROV_CASTLE=localStorage.getItem("prov_castle")!=="0";
+  PROV_MOBILE=localStorage.getItem("prov_mobile")!=="0";
+  PROV_WEB=localStorage.getItem("prov_web")!=="0";
+  PROV_SHOWBOX=localStorage.getItem("prov_showbox")!=="0";
+  PROV_4K=localStorage.getItem("prov_4k")!=="0";
+  SB_COOKIE=localStorage.getItem("sb_cookie")||"";
+}catch(e){}
 const EXPLICIT_GENRE=/\b(erotic|erotica|adult|sexploitation|softcore|hentai|ecchi|nudity|porn)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
@@ -2054,7 +2104,24 @@ async function resolve4kHdHubProvider(title,year){
 }
 
 async function resolveOneTitle(qTitle,year){
-  return resolveVegaProviders(qTitle,year).catch(e=>{LAST_VEGA_ERR=String(e?.message||e);return []});
+  const Dref=(typeof D!=="undefined")?D:null;
+  // Vega search starts immediately and runs alongside the built-in providers
+  const vegaP=resolveVegaProviders(qTitle,year).catch(()=>[]);
+  const [castleVers,webVers,mobVers,sbVers,hkVers]=await Promise.all([
+    PROV_CASTLE?resolveCastleProvider(qTitle,year):Promise.resolve([]),
+    PROV_WEB?resolveWebProvider(qTitle,year):Promise.resolve([]),
+    PROV_MOBILE?resolveMobileBffProvider(qTitle,year):Promise.resolve([]),
+    PROV_SHOWBOX?resolveShowboxProvider(qTitle,year):Promise.resolve([]),
+    PROV_4K?resolve4kHdHubProvider(qTitle,year):Promise.resolve([])
+  ]);
+  const builtin=[...castleVers,...webVers,...mobVers,...sbVers,...hkVers];
+  let vegaVers=[];
+  if(builtin.length){
+    // Don't make Play wait for slow Vega sites: take what is ready, add the rest when they finish
+    const quick=await Promise.race([vegaP,new Promise(r=>setTimeout(()=>r(null),400))]);
+    if(quick)vegaVers=quick;else vegaP.then(late=>vegaLateVers(Dref,late));
+  }else vegaVers=await vegaP;
+  return [...builtin,...vegaVers];
 }
 function vegaLateVers(Dref,late){
   try{
@@ -2066,7 +2133,7 @@ function vegaLateVers(Dref,late){
 }
 
 async function resolveProviderForTitle(title,year){
-  const key="prov:"+nrm(title)+":"+(year||"")+"|"+vegaSig();
+  const key="prov:"+nrm(title)+":"+(year||"")+"|"+(PROV_CASTLE?1:0)+(PROV_WEB?1:0)+(PROV_MOBILE?1:0)+(PROV_SHOWBOX?1:0)+(PROV_4K?1:0)+"|"+vegaSig();
   if(D._provCache&&D._provCache[key])return D._provCache[key];
   const queries=[title,...(Array.isArray(D?.altTitles)?D.altTitles:[])].filter((t,i,arr)=>t&&arr.findIndex(x=>nrm(x)===nrm(t))===i);
   let vers=[];
@@ -2083,12 +2150,11 @@ async function resolveProviderForTitle(title,year){
 async function requestPlay(v,withEpisode,se,ep){
   if(!v?.subjectId)return null;
   if(v.provider==="vega")return vegaRequestPlay(v,se||0,ep||1);
-  return null;
   if(v.provider==="showbox"){
     const bridges=[...(v.bridge?[v.bridge]:[]),...SHOWBOX_BRIDGES].filter((b,i,arr)=>b&&arr.indexOf(b)===i);
     for(const sbBase of bridges){
     try{
-      const hdr={};
+      const hdr=SB_COOKIE?{Cookie:`ui=${SB_COOKIE}`}:{};
       const rootRes=JSON.parse(await getFast(`${sbBase}/api/febbox/files/${encodeURIComponent(v.subjectId)}`,10000,hdr));
       let files=Array.isArray(rootRes?.data)?rootRes.data:(Array.isArray(rootRes)?rootRes:[]);
       let targetFile=null;
@@ -2662,7 +2728,50 @@ if(maxDlSel){
     if(window.Android&&Android.setMaxConcurrentDownloads)Android.setMaxConcurrentDownloads(n);
   };
 }
-vegaRender();
+const provSync=()=>{
+  const cb=$("#provCastleBtn"),mb=$("#provMobileBtn"),wb=$("#provWebBtn"),sb=$("#provShowboxBtn"),hb=$("#prov4kBtn");
+  if(cb){cb.classList.toggle("on",PROV_CASTLE);cb.setAttribute("aria-checked",PROV_CASTLE?"true":"false")}
+  if(mb){mb.classList.toggle("on",PROV_MOBILE);mb.setAttribute("aria-checked",PROV_MOBILE?"true":"false")}
+  if(wb){wb.classList.toggle("on",PROV_WEB);wb.setAttribute("aria-checked",PROV_WEB?"true":"false")}
+  if(sb){sb.classList.toggle("on",PROV_SHOWBOX);sb.setAttribute("aria-checked",PROV_SHOWBOX?"true":"false")}
+  if(hb){hb.classList.toggle("on",PROV_4K);hb.setAttribute("aria-checked",PROV_4K?"true":"false")}
+};
+const anyProvEnabled=(skip)=> (skip==="castle"?false:PROV_CASTLE) || (skip==="mobile"?false:PROV_MOBILE) || (skip==="web"?false:PROV_WEB) || (skip==="showbox"?false:PROV_SHOWBOX) || (skip==="4k"?false:PROV_4K);
+if($("#provCastleBtn"))$("#provCastleBtn").onclick=()=>{
+  if(PROV_CASTLE&&!anyProvEnabled("castle")){alert("Keep at least one streaming provider enabled.");return}
+  PROV_CASTLE=!PROV_CASTLE;try{localStorage.setItem("prov_castle",PROV_CASTLE?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+if($("#provMobileBtn"))$("#provMobileBtn").onclick=()=>{
+  if(PROV_MOBILE&&!anyProvEnabled("mobile")){alert("Keep at least one streaming provider enabled.");return}
+  PROV_MOBILE=!PROV_MOBILE;try{localStorage.setItem("prov_mobile",PROV_MOBILE?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+if($("#provWebBtn"))$("#provWebBtn").onclick=()=>{
+  if(PROV_WEB&&!anyProvEnabled("web")){alert("Keep at least one streaming provider enabled.");return}
+  PROV_WEB=!PROV_WEB;try{localStorage.setItem("prov_web",PROV_WEB?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+if($("#provShowboxBtn"))$("#provShowboxBtn").onclick=()=>{
+  if(PROV_SHOWBOX&&!anyProvEnabled("showbox")){alert("Keep at least one streaming provider enabled.");return}
+  PROV_SHOWBOX=!PROV_SHOWBOX;try{localStorage.setItem("prov_showbox",PROV_SHOWBOX?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+if($("#prov4kBtn"))$("#prov4kBtn").onclick=()=>{
+  if(PROV_4K&&!anyProvEnabled("4k")){alert("Keep at least one streaming provider enabled.");return}
+  PROV_4K=!PROV_4K;try{localStorage.setItem("prov_4k",PROV_4K?"1":"0")}catch(e){}
+  if(window.D)D._provCache={};provSync();
+};
+const sbCookieInp=$("#sbCookieInp");
+if(sbCookieInp){
+  sbCookieInp.value=SB_COOKIE;
+  sbCookieInp.onchange=()=>{
+    SB_COOKIE=sbCookieInp.value.trim();
+    try{localStorage.setItem("sb_cookie",SB_COOKIE)}catch(e){}
+    if(window.D)D._provCache={};
+  };
+}
+provSync();
 initCatalog();
 
 // ---- premium player controller ----
@@ -2900,7 +3009,7 @@ function vegaSig(){return vegaEnabledProviders().map(p=>p.key+"@"+(p.version||""
 // ---------- settings UI (same DOM ids / classes as before) ----------
 function vegaRender(){
   const list=$("#vegaProvidersList");if(!list)return;
-  list.innerHTML=VEGA_INSTALLED.map((p,i)=>`<div class="vega-provider">${p.icon?`<img class="vega-icon" src="${esc(p.icon)}" alt="" onerror="this.outerHTML='<div class=\'vega-icon\' style=\'display:grid;place-items:center\'>${esc(String(p.display_name||"P").trim().slice(0,1).toUpperCase())}</div>'">`:`<div class="vega-icon" style="display:grid;place-items:center">${esc(String(p.display_name||"P").trim().slice(0,1).toUpperCase())}</div>`}<div class="vega-provider-info"><b>${esc(p.display_name)}</b><small>${esc(p.value||"Streaming source")}</small><div class="vega-status">${p.installed?"Ready":"Installing…"}${p.installed&&p.availableVersion&&p.availableVersion!==p.version?" · update available":""}</div></div><div class="vega-actions">${p.installed?`<button class="vega-switch ${p.enabled?"on":""}" role="switch" aria-checked="${p.enabled?"true":"false"}" aria-label="Enable ${esc(p.display_name)}" data-vega-toggle="${i}">${p.enabled?"ON":"OFF"}</button>`:`<span class="vega-status">Loading</span>`}</div></div>`).join("")||'<small style="color:var(--mu)">No streaming providers are available yet. Check your connection and restart the app.</small>';
+  list.innerHTML=VEGA_INSTALLED.map((p,i)=>`<div class="vega-provider">${p.icon?`<img class="vega-icon" src="${esc(p.icon)}" onerror="this.style.display='none'">`:'<div class="vega-icon" style="display:grid;place-items:center">▶</div>'}<div class="vega-provider-info"><b>${esc(p.display_name)}</b><small>v${esc(p.version||"?")} · ${esc(p.value)}</small><div class="vega-status">${p.installed?"Installed":"Not installed"}${p.installed&&p.availableVersion&&p.availableVersion!==p.version?" · update "+esc(p.availableVersion):""}${p.manifestDisabled?" · disabled by manifest":""}</div></div><div class="vega-actions">${p.installed?`<button class="vega-switch ${p.enabled?"on":""}" data-vega-toggle="${i}">${p.enabled?"ON":"OFF"}</button>`:`<span class="vega-status">Installing…</span>`}</div></div>`).join("")||'<small style="color:var(--mu)">No integrated providers are available yet. Check your connection and retry.</small>';
   try{tabs()}catch(e){}
 }
 function vegaMsg(msg,error=false){const el=$("#vegaMessage");if(el){el.textContent=msg;el.style.color=error?"#ff9b8f":"var(--mu)"}}
