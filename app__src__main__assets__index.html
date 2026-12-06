@@ -2338,7 +2338,7 @@ async function play(se,ep){
       $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.name?esc(x.name)+" · ":""}${x.q?x.q+"p ":""}${x.t.toUpperCase()}</button>`).join("");
       if(window.Android&&Android.playNative){
         const vsubs=[];SRC.forEach(s=>(s.subs||[]).forEach(u=>{if(!vsubs.some(z=>z.url===u.url))vsubs.push(u)}));
-        Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,movie:!se,se:se||0,ep:ep||0,startPos:window.__resumeAt||0,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{}})),subs:vsubs}));window.__resumeAt=0;done();return;
+        Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,movie:!se,se:se||0,ep:ep||0,startPos:window.__resumeAt||0,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{},...nativeSrcMeta(x)})),subs:vsubs}));window.__resumeAt=0;done();return;
       }
       ensurePl();setSrc(0);done();return;
     }
@@ -2392,7 +2392,7 @@ async function play(se,ep){
       if(PB&&PB.provider==="vega"){SRC.forEach(s=>(s.subs||[]).forEach(u=>{if(!subs.some(z=>z.url===u.url))subs.push(u)}))}
       else{try{const caps=await getCaps(SRC[0]);subs=caps.map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}}
       const epList=(D.seasons||[]).flatMap(s=>s.eps.map(e=>({se:s.n,ep:e.episode})));
-      Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,epList,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{}})),subs}));
+      Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,path:v.detailPath,movie:!se,se:se||0,ep:ep||0,epList,dubs:(D.vers||[]).map(b=>b.lang||"Original"),dubVers:D.vers||[],dub:D.v||0,startPos:window.__resumeAt||0,base:cfg.base,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{},...nativeSrcMeta(x)})),subs}));
       window.__resumeAt=0;done();return;
     }
     ensurePl();setSrc(0);
@@ -3396,7 +3396,37 @@ function vegaQualityOf(x){
   if(/\b4k\b|uhd/i.test(s))return 2160;
   m=s.match(/(\d{3,4})\s*p/i);return m?vegaSnapQ(m[1]):0;
 }
-function vegaNormalizeStreams(arr){
+const VEGA_LANGS=["Hindi","English","Tamil","Telugu","Malayalam","Kannada","Bengali","Punjabi","Marathi","Gujarati","Urdu","Korean","Japanese","Chinese","Spanish","French","German","Russian","Italian","Thai","Turkish","Arabic"];
+function vegaFmtSize(v){
+  if(v==null||v==="")return "";
+  if(typeof v==="number"||/^\d+$/.test(String(v))){let n=+v;if(!n)return "";if(n>=1073741824)return (n/1073741824).toFixed(2).replace(/\.?0+$/,"")+" GB";if(n>=1048576)return Math.round(n/1048576)+" MB";return Math.round(n/1024)+" KB"}
+  const m=/(\d+(?:\.\d+)?)\s*(GB|MB|GiB|MiB)/i.exec(String(v));return m?`${m[1]} ${m[2].toUpperCase().replace("IB","B")}`:String(v);
+}
+// Pull size / audio-video tags / languages out of a release title such as
+// "Avengers Endgame 2019 2160p UHD BluRay x265 10bit HDR DV DDP5.1 Atmos Hindi-English [18GB]"
+function vegaInfoFromText(text){
+  const t=String(text||"");const tags=[];
+  const add=(re,label)=>{if(re.test(t)&&!tags.includes(label))tags.push(label)};
+  add(/(?<![a-z])(dv|dovi)(?![a-z])|dolby[\s._-]?vision/i,"Dolby Vision");
+  add(/hdr10\+|hdr10plus/i,"HDR10+");
+  add(/(?<![a-z])hdr(10)?(?![a-z+])/i,"HDR");
+  add(/atmos/i,"Dolby Atmos");
+  add(/ddp|dd\+|e-?ac-?3|dolby[\s._-]?digital[\s._-]?plus/i,"Dolby Digital+");
+  add(/(?<![a-z])dd[\s._]?[257]\.[01]|(?<![a-z])ac-?3(?![a-z])|dolby[\s._-]?digital(?![\s._-]?plus)/i,"Dolby Digital");
+  add(/truehd/i,"TrueHD");add(/dts[\s._-]?(hd|x)|(?<![a-z])dts(?![a-z])/i,"DTS");
+  add(/imax/i,"IMAX");add(/remux/i,"REMUX");add(/blu-?ray|bdrip|brrip/i,"BluRay");add(/web-?dl/i,"WEB-DL");add(/webrip/i,"WEBRip");
+  add(/10[\s._-]?bit/i,"10-bit");add(/hevc|x\.?265|h\.?265/i,"HEVC");add(/x\.?264|h\.?264|avc/i,"H.264");
+  const langs=VEGA_LANGS.filter(l=>new RegExp("(?<![a-z])"+l+"(?![a-z])","i").test(t));
+  if(/dual[\s._-]?audio/i.test(t)&&!langs.includes("Dual Audio"))langs.push("Dual Audio");
+  if(/multi[\s._-]?audio/i.test(t)&&!langs.includes("Multi Audio"))langs.push("Multi Audio");
+  const sm=/(\d+(?:\.\d+)?)\s*(GB|MB|GiB|MiB)\b/i.exec(t);
+  return {tags,langs,size:sm?`${sm[1]} ${sm[2].toUpperCase().replace("IB","B")}`:""};
+}
+function vegaFileFromUrl(url){
+  try{const seg=decodeURIComponent(new URL(url).pathname.split("/").filter(Boolean).pop()||"");return /\.(mkv|mp4|m3u8|mpd|avi|webm|ts)$/i.test(seg)?seg:""}catch(_){return ""}
+}
+function vegaNormalizeStreams(arr,ctx){
+  ctx=ctx||{};
   const out=[],seen=new Set();
   for(const x of (Array.isArray(arr)?arr:[])){
     if(!x)continue;
@@ -3404,12 +3434,23 @@ function vegaNormalizeStreams(arr){
     if(!/^https?:\/\//i.test(url)||seen.has(url))continue;seen.add(url);
     const t=String(x.type||x.format||"").toLowerCase(),clean=url.split("?")[0].toLowerCase();
     const format=/m3u8|hls/.test(t)||clean.endsWith(".m3u8")?"M3U8":(/mpd|dash/.test(t)||clean.endsWith(".mpd")?"DASH":"MP4");
-    const q=vegaSnapQ(x.quality)||vegaQualityOf(`${x.server||""} ${x.name||""} ${x.title||""}`)||vegaQualityOf(url);
+    const urlFile=vegaFileFromUrl(url);
+    const label=String(ctx.label||"").replace(/\s+/g," ").trim();
+    const file=(urlFile&&!/\.(m3u8|mpd)$/i.test(urlFile)&&urlFile.length>=15)?urlFile:(label||urlFile);
+    const info=vegaInfoFromText(`${urlFile} ${label} ${x.server||""} ${x.name||""} ${x.title||""}`);
+    const ext=(/\.(mkv|mp4|m3u8|mpd|avi|webm)$/i.exec(urlFile||clean)||[])[1]||(/mkv/.test(t)?"mkv":(format==="M3U8"?"m3u8":(format==="DASH"?"mpd":"mp4")));
+    const q=vegaSnapQ(x.quality)||vegaQualityOf(`${urlFile} ${label} ${x.server||""} ${x.name||""} ${x.title||""}`)||vegaQualityOf(url);
     const headers={};if(x.headers&&typeof x.headers==="object")Object.keys(x.headers).forEach(k=>{if(x.headers[k]!=null)headers[k]=String(x.headers[k])});
     const subs=(Array.isArray(x.subtitles)?x.subtitles:[]).map(s=>({url:String(s&&(s.uri||s.url||s.file)||""),lang:String(s&&(s.language||s.lang)||"und"),label:String(s&&(s.title||s.label||s.language)||"Subtitle")})).filter(s=>/^https?:\/\//i.test(s.url));
-    out.push({url,format,resolutions:q?String(q):"",headers,name:String(x.server||x.name||x.title||""),subs});
+    out.push({url,format,ext:ext.toLowerCase(),resolutions:q?String(q):"",headers,name:String(x.server||x.name||x.title||""),file,size:vegaFmtSize(x.size)||info.size,tags:info.tags.join(" · "),langs:info.langs.join(", "),provider:ctx.provider||"",subs});
   }
   return out;
+}
+// Extra per-stream info for the native player's Quality list.
+function nativeSrcMeta(x){
+  const clean=String(x.url||"").split("?")[0].toLowerCase();
+  const ext=x.ext||((/\.(mkv|mp4|m3u8|mpd|avi|webm)$/.exec(clean)||[])[1])||"";
+  return {name:x.name||"",file:x.file||"",size:vegaFmtSize(x.size),tags:x.tags||"",langs:x.langs||"",ext,provider:x.provider||(typeof PB!=="undefined"&&PB&&PB.provider!=="vega"?(PB.lang||PB.provider||""):"")};
 }
 function vegaScorePost(post,title,year,isSeries){
   const t=nrm(post&&post.title),q=nrm(title);if(!t||!q)return 0;
@@ -3439,7 +3480,7 @@ async function vegaResolveStreams(p,postLink,opt={}){
   const qOf=e=>vegaQualityOf(`${e.quality||""} ${e.title||""}`);
   let entries=list.slice().sort((a,b)=>qOf(b)-qOf(a));
   let tasks=[];
-  if(!entries.length){tasks=[{link:postLink,type:se?"series":(opt.type||"movie")}]}
+  if(!entries.length){tasks=[{link:postLink,type:se?"series":(opt.type||"movie"),label:meta.title||""}]}
   else if(se>0){
     const re=vegaSeasonRe(se);
     const labelled=entries.filter(e=>/season\s*\d+|(?<![a-z])s\d{1,2}(?!\d)/i.test(e.title||""));
@@ -3447,18 +3488,21 @@ async function vegaResolveStreams(p,postLink,opt={}){
     const found=await Promise.all(entries.slice(0,4).map(async e=>{
       try{
         const eps=e.episodesLink?await vegaGetEpisodes(p,e.episodesLink):(e.directLinks||[]).map(d=>({title:d.title,link:d.link}));
-        const hit=vegaPickEpisode(eps,ep);return hit&&hit.link?{link:hit.link,type:"series"}:null;
+        const hit=vegaPickEpisode(eps,ep);return hit&&hit.link?{link:hit.link,type:"series",label:`${e.title||""} ${hit.title||""}`}:null;
       }catch(err){LAST_VEGA_ERR=`${p.display_name}: ${String(err.message||err).slice(0,80)}`;return null}
     }));
     tasks=found.filter(Boolean);
   }else{
-    for(const e of entries.slice(0,3)){for(const d of (e.directLinks||[]).filter(d=>d&&d.link).slice(0,2))tasks.push({link:d.link,type:d.type||opt.type||"movie"})}
+    for(const e of entries.slice(0,3)){for(const d of (e.directLinks||[]).filter(d=>d&&d.link).slice(0,2))tasks.push({link:d.link,type:d.type||opt.type||"movie",label:`${e.title||""} ${d.title||""}`})}
   }
   const uniqTasks=tasks.filter((t,i)=>tasks.findIndex(x=>x.link===t.link)===i).slice(0,5);
   if(!uniqTasks.length)throw new Error(`no ${se?"episode":"download"} links found`);
   const res=await Promise.allSettled(uniqTasks.map(t=>vegaMem(VEGA_MEM.stream,p.key+"|"+t.link,10*60*1000,()=>vegaGetStreamRaw(p,t.link,t.type))));
-  let all=[];res.forEach(r=>{if(r.status==="fulfilled")all=all.concat(r.value);else LAST_VEGA_ERR=`${p.display_name}: ${String(r.reason&&r.reason.message||r.reason).slice(0,90)}`});
-  const streams=vegaNormalizeStreams(all);
+  let streams=[];const seenU=new Set();
+  res.forEach((r,i)=>{
+    if(r.status!=="fulfilled"){LAST_VEGA_ERR=`${p.display_name}: ${String(r.reason&&r.reason.message||r.reason).slice(0,90)}`;return}
+    vegaNormalizeStreams(r.value,{label:uniqTasks[i].label,provider:p.display_name}).forEach(s=>{if(!seenU.has(s.url)){seenU.add(s.url);streams.push(s)}});
+  });
   if(!streams.length&&!LAST_VEGA_ERR)LAST_VEGA_ERR=`${p.display_name}: provider returned no playable links`;
   return streams.sort((a,b)=>(+b.resolutions||0)-(+a.resolutions||0));
 }
@@ -3492,7 +3536,7 @@ async function resolveVegaProviders(title,year){
       const posts=await vegaSearchPosts(p,title,1);
       let best=null,bs=0;
       for(const x of posts){const s=vegaScorePost(x,title,year,isSeries);if(s>bs&&x&&x.link){bs=s;best=x}}
-      if(best&&bs>=50)found.push({score:bs,order,ver:{provider:"vega",lang:`${p.display_name} (Vega)`,subjectId:best.link,detailPath:best.link,base:"",vegaKey:p.key,vegaLink:best.link,vegaTitle:best.title}});
+      if(best&&bs>=50){const vl=vegaInfoFromText(best.title).langs;found.push({score:bs,order,ver:{provider:"vega",lang:`${p.display_name} (Vega)${vl.length?" · "+vl.join(", "):""}`,subjectId:best.link,detailPath:best.link,base:"",vegaKey:p.key,vegaLink:best.link,vegaTitle:best.title}})}
     }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,80)}`}
   });
   await Promise.race([Promise.allSettled(jobs),new Promise(r=>setTimeout(r,15000))]);

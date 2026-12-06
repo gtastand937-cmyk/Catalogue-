@@ -58,6 +58,8 @@ class PlayerActivity : AppCompatActivity() {
     private var subs: List<Triple<String, String, String>> = emptyList()
     // Per-stream request headers supplied by external (Vega) providers, keyed by stream URL
     private val urlHeaders = HashMap<String, Map<String, String>>()
+    // Extra display info per stream URL (file name, size, provider, Dolby/HDR tags, container)
+    private val srcInfo = HashMap<String, JSONObject>()
     private var base = "https://officialmoviebox.com"
     private var title = ""
     private var baseTitle = ""
@@ -195,6 +197,7 @@ class PlayerActivity : AppCompatActivity() {
         sources = (0 until sa.length()).map {
             val o = sa.getJSONObject(it)
             val u = o.getString("url")
+            srcInfo[u] = o
             val hj = o.optJSONObject("headers")
             if (hj != null && hj.length() > 0) {
                 val hm = HashMap<String, String>()
@@ -662,9 +665,28 @@ class PlayerActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun qualityLabel(s: Triple<String, String, Int>): String {
+        val info = srcInfo[s.first]
+        val ext = (info?.optString("ext").orEmpty().ifEmpty { s.second }).uppercase()
+        val head = listOf(
+            if (s.third > 0) "${s.third}p" else "",
+            ext,
+            info?.optString("size").orEmpty(),
+            info?.optString("tags").orEmpty()
+        ).filter { it.isNotEmpty() }.joinToString(" · ")
+        val file = info?.optString("file").orEmpty()
+        val src = listOf(info?.optString("provider").orEmpty(), info?.optString("name").orEmpty(), info?.optString("langs").orEmpty())
+            .filter { it.isNotEmpty() }.joinToString(" · ")
+        return buildString {
+            append(head.ifEmpty { ext })
+            if (file.isNotEmpty()) append("\n").append(file)
+            if (src.isNotEmpty()) append("\n").append(src)
+        }
+    }
+
     private fun qualityDialog() {
         val labels = sources.mapIndexed { i, s ->
-            (if (s.third > 0) "${s.third}p " else "") + s.second.uppercase() + if (i == si) "   ✓" else ""
+            qualityLabel(s) + if (i == si) "   ✓" else ""
         }.toMutableList()
         val videoTracks = player?.currentTracks?.groups
             ?.filter { it.type == C.TRACK_TYPE_VIDEO }?.sumOf { it.length } ?: 0
