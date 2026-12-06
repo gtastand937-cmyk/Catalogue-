@@ -697,6 +697,16 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 #dlModal .dlbtns button{flex:1;padding:12px;border-radius:12px;font-size:13.5px;font-weight:800}
 #dlCancel{background:#211b10;border:1px solid var(--line);color:var(--tx)}
 #dlGo{background:var(--gold-grad);border:0;color:#17120a}
+
+/* Vega-compatible external provider manager */
+.vega-input{width:100%;background:#0b0a08;color:var(--tx);border:1px solid var(--line);border-radius:11px;padding:12px;font-size:13px;outline:none}
+.vega-action{border:1px solid #80652b;background:linear-gradient(135deg,#33270e,#17130b);color:#f1d58a;border-radius:10px;padding:10px 13px;font-weight:700;font-size:12px}
+.vega-provider{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.vega-provider:last-child{border-bottom:0}.vega-icon{width:38px;height:38px;border-radius:9px;object-fit:cover;background:#242018}
+.vega-provider-info{min-width:0;flex:1}.vega-provider-info b{display:block;font-size:13px}.vega-provider-info small{color:var(--mu);font-size:11px;display:block;overflow-wrap:anywhere}
+.vega-status{font-size:11px;color:#c9a85a;margin-top:3px}.vega-actions{display:flex;gap:6px;align-items:center}.vega-switch{border:1px solid var(--line);background:#26221a;color:#d7c18b;border-radius:8px;padding:7px 9px;font-size:11px}
+.vega-switch.on{background:#453512;border-color:#9b792e;color:#ffe4a0}
+
 </style>
 </head>
 <body>
@@ -790,6 +800,23 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
         <span class="set-hint">Paste FebBox "ui" cookie if free daily bandwidth is reached</span>
         <input id="sbCookieInp" type="password" placeholder="eyJ... (optional)">
       </div>
+    </div>
+  </div>
+
+  <div class="set-group" id="vegaManagerGroup">
+    <div class="set-title">External Provider Repositories</div>
+    <div class="cardbox" style="padding:14px">
+      <div style="font-size:12px;color:var(--mu);line-height:1.5;margin-bottom:10px">Add Vega-compatible provider repositories. A manifest lists providers; each provider's catalog, posts, metadata and stream modules are installed separately.</div>
+      <input id="vegaSourceInput" class="vega-input" autocomplete="url" spellcheck="false" placeholder="Repository URL or manifest.json URL" value="https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/manifest.json">
+      <div style="display:flex;gap:8px;margin-top:9px">
+        <button class="vega-action" id="vegaAddSource" style="flex:1">＋ Add / Load Repository</button>
+        <button class="vega-action" id="vegaRefreshSources">↻ Refresh</button>
+      </div>
+      <div id="vegaMessage" role="status" style="font-size:11px;color:var(--mu);margin:10px 0 4px">No external repositories loaded.</div>
+      <div id="vegaSourcesList"></div>
+      <div style="height:1px;background:var(--line);margin:12px 0"></div>
+      <b style="font-size:13px">Available Providers</b>
+      <div id="vegaProvidersList" style="margin-top:6px"><small style="color:var(--mu)">Add a repository to discover providers.</small></div>
     </div>
   </div>
 
@@ -1208,8 +1235,16 @@ async function initCatalog(){
   load();
   getFast(NUVIO_MANIFEST,5000).then(raw=>{MANIFEST=JSON.parse(raw)}).catch(()=>{});
 }
-function tabs(){$("#tabs").innerHTML=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${esc(c.title)}</button>`).join("")}
-$("#tabs").onclick=e=>{const i=e.target.dataset.i;if(i==null)return;cur=CATALOG[i];mode="cat";$("#q").value="";tabs();reset()};
+function tabs(){
+  const base=CATALOG.map((c,i)=>`<button class="tab ${mode==="cat"&&c===cur?"on":""}" data-i="${i}">${esc(c.title)}</button>`).join("");
+  const ext=(window.VEGA_INSTALLED||[]).filter(p=>p.enabled).map(p=>`<button class="tab ${mode==="vega"&&VEGA_ACTIVE===p.key?"on":""}" data-vega="${esc(p.key)}">${esc(p.display_name)}</button>`).join("");
+  $("#tabs").innerHTML=base+ext;
+}
+$("#tabs").onclick=e=>{
+  const v=e.target.closest('[data-vega]');
+  if(v){VEGA_ACTIVE=v.dataset.vega;mode="vega";cur=null;$("#q").value="";tabs();reset();return}
+  const b=e.target.closest('[data-i]');if(!b)return;const i=Number(b.dataset.i);if(!Number.isFinite(i))return;cur=CATALOG[i];mode="cat";$("#q").value="";tabs();reset()
+};
 function reset(){page=1;items=[];end=false;SEEN_TITLES=new Set();$("#grid").innerHTML="";$("#shelves").innerHTML="";$("#spotlight").hidden=true;$("#more").hidden=true;load()}
 
 let LOAD_TOKEN=0;
@@ -1225,6 +1260,22 @@ async function load(){
   }
   try{
     const skipVal=(page-1)*24;
+    if(mode==="vega"){
+      const provider=(window.VEGA_INSTALLED||[]).find(p=>p.key===VEGA_ACTIVE&&p.enabled);
+      if(!provider)throw new Error("Provider is not installed or enabled");
+      const catalogs=await vegaGetCatalog(provider);
+      if(!catalogs.length)throw new Error("Provider returned no catalogue categories");
+      const category=catalogs[Math.min(VEGA_CATEGORY||0,catalogs.length-1)];
+      const posts=await vegaGetPosts(provider,category.filter??category.id??"",page);
+      const mapped=(Array.isArray(posts)?posts:[]).map((x,i)=>vegaMapPost(x,provider,i)).filter(x=>x.title);
+      if(page===1&&catalogs.length>1){
+        const bar=document.createElement("div");bar.style.cssText="display:flex;gap:7px;overflow:auto;padding:8px 14px";
+        catalogs.forEach((c,i)=>{const b=document.createElement("button");b.className="sn"+(i===(VEGA_CATEGORY||0)?" on":"");b.textContent=c.title||c.name||`Category ${i+1}`;b.onclick=()=>{VEGA_CATEGORY=i;page=1;items=[];end=false;$("#shelves").innerHTML="";$("#grid").innerHTML="";load()};bar.appendChild(b)});
+        $("#shelves").appendChild(bar);
+      }
+      items=items.concat(mapped);if(mapped.length)draw(mapped,category.title||provider.display_name);else if(page===1)$("#shelves").insertAdjacentHTML("beforeend",'<div class="msg">No titles returned by this provider.</div>');
+      page++;if(mapped.length===0||mapped.length<10)end=true;busy=false;$("#more").hidden=end||!items.length;return;
+    }
     if(mode==="search"){
       const term=$("#q").value.trim();
       if(STRICT&&BLOCKED_SEARCH.test(term)){
@@ -1367,7 +1418,14 @@ async function openDet(it){
   $("#dbody").innerHTML=`<h2>${esc(it.title)}</h2><p>Loading…</p>`;
   try{
     let m=null;
-    if(it.source==="nuvio"||it.source==="cinemeta"){
+    if(it.source==="vega"){
+      const provider=(window.VEGA_INSTALLED||[]).find(p=>p.key===it.providerKey);
+      if(!provider)throw new Error("External provider is no longer installed");
+      const raw=await vegaRun(provider,"meta","getMeta",{link:it.link,provider:it.providerValue,providerValue:it.providerValue});
+      m=raw||{};
+      m={...m,id:m.id||it.id,type:m.type||it.type||"movie",name:m.name||m.title||it.title,poster:m.poster||m.image||it.image,background:m.background||m.poster||it.background,description:m.description||m.synopsis||m.plot||it.description,releaseInfo:m.releaseInfo||m.year||it.releaseInfo,genres:m.genres||m.tags||it.genres||[],videos:m.videos||[],imdbRating:m.imdbRating||m.rating||it.imdbRating,image:m.image||m.poster||it.image,poster:m.poster||m.image||it.image};
+      it._vegaProvider=true;
+    }else if(it.source==="nuvio"||it.source==="cinemeta"){
       const baseUrl=it.baseUrl||(it.source==="cinemeta"?CINEMETA_BASE:NUVIO_BASE);
       const j=JSON.parse(await get(`${baseUrl}/meta/${encodeURIComponent(it.type)}/${encodeURIComponent(it.id)}.json`));
       m=j.meta||j;
@@ -1524,7 +1582,7 @@ function renderDet(it,m){
   const year=String(m.releaseInfo||it.releaseInfo||"").slice(0,4);
   const unreleasedDate=isUnreleased(m,year);
   const trailer=extractTrailer(m);
-  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,origTitle,altTitles,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m)),unreleased:unreleasedDate,trailer,unavailable:false};
+  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,origTitle,altTitles,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m)),unreleased:unreleasedDate,trailer,unavailable:false,vegaProviderKey:it._vegaProvider?it.providerKey:null,vegaProviderValue:it._vegaProvider?it.providerValue:null,vegaLink:it._vegaProvider?it.link:null};
   const meta=[year,m.country].filter(Boolean).join(" · ");
   const stars=(m.cast||[]).filter(Boolean).slice(0,6).join(", ");
   $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>${origTitle&&nrm(origTitle)!==nrm(D.title)?`<div style="color:var(--mu);font-size:13px;margin:-4px 0 6px">${esc(origTitle)}</div>`:""}
@@ -1573,8 +1631,14 @@ function renderDet(it,m){
       }).catch(()=>{});
   }
 
-  // Pre-check provider availability before opening the player
-  if(!unreleasedDate){
+  // External Vega-compatible providers resolve streams through their own stream.js module.
+  if(it._vegaProvider){
+    D.vegaProviderKey=it.providerKey;D.vegaProviderValue=it.providerValue;D.vegaLink=it.link;
+    $("#pnote").textContent="External provider ready — stream will be resolved when you press Play.";
+    D.unavailable=false;
+  }
+  // Pre-check built-in provider availability before opening the player
+  if(!unreleasedDate&&!it._vegaProvider){
     const curDetId=D.id;
     (async()=>{
       try{
@@ -2258,6 +2322,21 @@ async function play(se,ep){
   $("#srcs").innerHTML="";$("#sub").hidden=true;LOG=[];$("#pst").textContent="Loading streams…";
 
   try{
+    if(D.vegaProviderKey){
+      const provider=(window.VEGA_INSTALLED||[]).find(p=>p.key===D.vegaProviderKey);
+      if(!provider)throw new Error("External provider is not installed");
+      const streams=await vegaGetStreams(provider,D.vegaLink,D.type);
+      if(!streams.length)throw new Error("Provider returned no playable streams");
+      SRC=streams.map(x=>{const url=x.link||x.url||x.file||"";const fmt=String(x.type||x.format||"").toLowerCase();const inferred=/m3u8|hls/.test(fmt)||/\.m3u8(\?|$)/i.test(url)?"m3u8":/mpd|dash/.test(fmt)||/\.mpd(\?|$)/i.test(url)?"mpd":"mp4";return {url,q:parseInt(String(x.quality||x.resolution||"").replace(/\D/g,""),10)||0,t:inferred,headers:x.headers||{},name:x.name||x.server||""}}).filter(x=>/^https?:\/\//i.test(x.url));
+      if(!SRC.length)throw new Error("Provider streams did not contain direct HTTP(S) media URLs");
+      PB={provider:"vega",providerValue:provider.value};
+      $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.name?esc(x.name)+" · ":""}${x.q?x.q+"p ":""}${x.t.toUpperCase()}</button>`).join("");
+      const nativeSources=SRC.map(x=>({url:x.url,type:x.t,q:x.q}));
+      if(window.Android&&Android.playNative){
+        Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,movie:!se,se:se||0,ep:ep||0,startPos:window.__resumeAt||0,sources:nativeSources,subs:[]}));window.__resumeAt=0;done();return;
+      }
+      ensurePl();setSrc(0);done();return;
+    }
     if(!D.vers||!D.vers.length){
       const vers=await resolveProviderForTitle(D.title,D.year);
       if(!vers||!vers.length){
@@ -2736,6 +2815,106 @@ async function getCaps(x){
   const j=JSON.parse(await get(cfg.base+"/wefeed-h5api-bff/subject/caption?"+p,API_HEADERS));
   return((j.data&&j.data.captions)||[]).filter(c=>c.url).slice(0,25);
 }
+
+// ---- Vega-compatible external provider repositories ----
+const VEGA_DEFAULT_MANIFEST="https://cdn.jsdelivr.net/gh/Zenda-Cross/vega-providers@main/manifest.json";
+let VEGA_SOURCES=[];let VEGA_INSTALLED=[];let VEGA_ACTIVE="";let VEGA_CATEGORY=0;
+try{VEGA_SOURCES=JSON.parse(localStorage.getItem("vega_sources_v1")||"[]")}catch(e){VEGA_SOURCES=[]}
+try{VEGA_INSTALLED=JSON.parse(localStorage.getItem("vega_installed_v1")||"[]")}catch(e){VEGA_INSTALLED=[]}
+window.VEGA_INSTALLED=VEGA_INSTALLED;
+function vegaSave(){try{localStorage.setItem("vega_sources_v1",JSON.stringify(VEGA_SOURCES));localStorage.setItem("vega_installed_v1",JSON.stringify(VEGA_INSTALLED))}catch(e){throw new Error("Storage is full. Remove unused installed providers and retry.")}}
+function vegaSourceFromInput(input){
+  const u=new URL(input.trim());if(!/^https?:$/.test(u.protocol))throw new Error("Only HTTP or HTTPS repository URLs are supported");
+  let manifestUrl=u.href,base="";
+  if(u.hostname==="github.com"){
+    const a=u.pathname.split("/").filter(Boolean);if(a.length<2)throw new Error("Use a GitHub repository URL such as https://github.com/owner/repo");
+    base=`https://raw.githubusercontent.com/${a[0]}/${a[1]}/refs/heads/main`;manifestUrl=base+"/manifest.json";
+  }else if(u.pathname.endsWith("manifest.json")){base=u.href.slice(0,u.href.lastIndexOf("/"));}
+  else {base=u.href.replace(/\/$/,"");manifestUrl=base+"/manifest.json"}
+  return {key:base,url:base,manifestUrl,label:u.hostname+u.pathname};
+}
+async function vegaFetchText(url,timeout=15000){return await getFast(url,timeout,{Accept:"application/json, text/javascript, */*"})}
+async function vegaLoadSource(input){
+  const source=vegaSourceFromInput(input);const raw=await vegaFetchText(source.manifestUrl,18000);let manifest=JSON.parse(raw);if(!Array.isArray(manifest))throw new Error("Manifest must contain a JSON array");
+  const valid=manifest.filter(x=>x&&typeof x.value==="string"&&/^[a-zA-Z0-9_-]+$/.test(x.value)&&typeof x.display_name==="string");
+  if(!valid.length)throw new Error("Manifest contains no valid provider entries");
+  source.providers=valid.map(x=>({...x,disabled:!!x.disabled}));
+  const idx=VEGA_SOURCES.findIndex(x=>x.key===source.key);if(idx>=0)VEGA_SOURCES[idx]=source;else VEGA_SOURCES.push(source);
+  for(const item of source.providers){const key=source.key+"::"+item.value;const old=VEGA_INSTALLED.find(p=>p.key===key);if(old){old.display_name=item.display_name;old.version=item.version;old.icon=item.icon;old.manifestDisabled=item.disabled;old.source=source}else{VEGA_INSTALLED.push({key,value:item.value,display_name:item.display_name,version:item.version||"0",icon:item.icon||"",type:item.type||"global",manifestDisabled:item.disabled,enabled:!item.disabled,installed:false,source})}}
+  vegaSave();vegaRender();return source.providers.length;
+}
+async function vegaInstall(provider){
+  const base=provider.source.url.replace(/\/$/,"");const path=provider.path?String(provider.path).replace(/^\/+|\/+$/g,""):`dist/${provider.value}`;
+  if(path.split("/").some(x=>!x||x==="."||x===".."))throw new Error("Unsafe provider module path");
+  const files=["catalog","posts","meta","stream","episodes","settings"];const modules={};
+  await Promise.all(files.map(async name=>{const url=`${base}/${path}/${name}.js`;try{const code=await vegaFetchText(url,18000);if(code.trim())modules[name]=code}catch(e){if(["catalog","posts","meta","stream"].includes(name))throw new Error(`Missing required module ${name}.js (${e.message})`)}}));
+  for(const name of ["catalog","posts","meta","stream"])if(!modules[name])throw new Error(`Missing required module ${name}.js`);
+  provider.modules=modules;provider.installed=true;provider.installedAt=Date.now();provider.moduleBase=`${base}/${path}`;vegaSave();vegaRender();
+}
+function vegaRender(){
+  const src=$("#vegaSourcesList"),list=$("#vegaProvidersList");if(!src||!list)return;
+  src.innerHTML=VEGA_SOURCES.map((s,i)=>`<div class="vega-provider"><div class="vega-provider-info"><b>${esc(s.label||s.key)}</b><small>${esc(s.manifestUrl)}</small></div><button class="vega-switch" data-vega-refresh="${i}">Refresh</button><button class="vega-switch" data-vega-remove-source="${i}">Remove</button></div>`).join("")||'<small style="color:var(--mu)">No repositories saved.</small>';
+  list.innerHTML=VEGA_INSTALLED.map((p,i)=>`<div class="vega-provider">${p.icon?`<img class="vega-icon" src="${esc(p.icon)}" onerror="this.style.display='none'">`:'<div class="vega-icon" style="display:grid;place-items:center">▶</div>'}<div class="vega-provider-info"><b>${esc(p.display_name)}</b><small>v${esc(p.version||"?")} · ${esc(p.value)}</small><div class="vega-status">${p.installed?"Installed":"Not installed"}${p.manifestDisabled?" · disabled by manifest":""}</div></div><div class="vega-actions">${p.installed?`<button class="vega-switch ${p.enabled?"on":""}" data-vega-toggle="${i}">${p.enabled?"ON":"OFF"}</button>`:`<button class="vega-switch" data-vega-install="${i}">Install</button>`}${p.installed?`<button class="vega-switch" data-vega-update="${i}">Update</button>`:""}<button class="vega-switch" data-vega-remove="${i}">×</button></div></div>`).join("")||'<small style="color:var(--mu)">No providers found. Add a repository above.</small>';
+  tabs();
+}
+function vegaMsg(msg,error=false){const el=$("#vegaMessage");if(el){el.textContent=msg;el.style.color=error?"#ff9b8f":"var(--mu)"}}
+async function vegaRefreshSource(i){const s=VEGA_SOURCES[i];if(!s)return;const n=await vegaLoadSource(s.manifestUrl);vegaMsg(`Updated ${n} provider entries from ${s.label}.`)}
+$("#vegaAddSource").onclick=async()=>{const input=$("#vegaSourceInput").value.trim();if(!input)return vegaMsg("Enter a repository or manifest URL.",true);const b=$("#vegaAddSource");b.disabled=true;b.textContent="Loading…";try{const n=await vegaLoadSource(input);vegaMsg(`Loaded ${n} providers. Install a provider to use its catalogue and streams.`)}catch(e){vegaMsg(e.message||"Could not load repository",true)}finally{b.disabled=false;b.textContent="＋ Add / Load Repository"}};
+$("#vegaRefreshSources").onclick=async()=>{for(let i=0;i<VEGA_SOURCES.length;i++){try{await vegaRefreshSource(i)}catch(e){vegaMsg(e.message,true)}}};
+$("#vegaSourcesList").onclick=async e=>{const r=e.target.closest("[data-vega-refresh]");if(r){try{await vegaRefreshSource(+r.dataset.vegaRefresh)}catch(x){vegaMsg(x.message,true)}return}const d=e.target.closest("[data-vega-remove-source]");if(d){const i=+d.dataset.vegaRemoveSource;const src=VEGA_SOURCES[i];VEGA_SOURCES.splice(i,1);VEGA_INSTALLED=VEGA_INSTALLED.filter(p=>p.source.key!==src.key);window.VEGA_INSTALLED=VEGA_INSTALLED;vegaSave();vegaRender();vegaMsg("Repository removed.")}};
+$("#vegaProvidersList").onclick=async e=>{
+  const b=e.target.closest("button");if(!b)return;const i=Number(b.dataset.vegaInstall??b.dataset.vegaUpdate??b.dataset.vegaToggle??b.dataset.vegaRemove);const p=VEGA_INSTALLED[i];if(!p)return;
+  if(b.dataset.vegaToggle!==undefined){p.enabled=!p.enabled;vegaSave();vegaRender();if(!p.enabled&&VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat";tabs();reset()}return}
+  if(b.dataset.vegaRemove!==undefined){VEGA_INSTALLED.splice(i,1);if(VEGA_ACTIVE===p.key){VEGA_ACTIVE="";mode="cat"}vegaSave();vegaRender();reset();return}
+  b.disabled=true;b.textContent="…";try{await vegaInstall(p);vegaMsg(`${p.display_name} installed. Enable it to add its catalogue tab.`)}catch(x){vegaMsg(`${p.display_name}: ${x.message}`,true)}finally{vegaRender()}
+};
+function vegaProviderContext(){return {commonHeaders:{}}}
+function vegaRun(provider,moduleName,exportName,args={}){
+  const code=provider.modules&&provider.modules[moduleName];if(!code) return Promise.reject(new Error(`Module ${moduleName}.js is not installed`));
+  return new Promise((resolve,reject)=>{
+    const frame=document.createElement("iframe");frame.setAttribute("sandbox","allow-scripts");frame.style.cssText="display:none;width:0;height:0;border:0";const token="vg"+Math.random().toString(36).slice(2);
+    const timer=setTimeout(()=>{cleanup();reject(new Error("Provider execution timed out"))},25000);
+    const cleanup=()=>{clearTimeout(timer);window.removeEventListener("message",onMsg);frame.remove()};
+    const onMsg=e=>{
+      if(e.source!==frame.contentWindow||e.data?.token!==token)return;
+      if(e.data.rpc){(async()=>{try{
+        if(e.data.rpcType==="kv"){
+          const key="vega_kv:"+provider.key+":"+String(e.data.key||"");let value=null;
+          if(e.data.action==="get")value=JSON.parse(localStorage.getItem(key)||"null");
+          else if(e.data.action==="set")localStorage.setItem(key,JSON.stringify(e.data.value));
+          else if(e.data.action==="delete"){localStorage.removeItem(key);value=true}
+          else if(e.data.action==="keys")value=Object.keys(localStorage).filter(k=>k.startsWith("vega_kv:"+provider.key+":")).map(k=>k.slice(("vega_kv:"+provider.key+":").length));
+          else if(e.data.action==="clear"){Object.keys(localStorage).filter(k=>k.startsWith("vega_kv:"+provider.key+":")).forEach(k=>localStorage.removeItem(k));value=true}
+          frame.contentWindow.postMessage({token,rpcId:e.data.rpcId,body:JSON.stringify(value),status:200},"*");return;
+        }
+        const opts=e.data.options||{};let body;if(String(opts.method||"GET").toUpperCase()==="POST"){let payload=opts.body;try{if(typeof payload==="string")payload=JSON.parse(payload)}catch(_){}body=await postFast(e.data.url,payload,15000,opts.headers||{});}else body=await getFast(e.data.url,15000,opts.headers||{});frame.contentWindow.postMessage({token,rpcId:e.data.rpcId,body,status:200},"*")
+      }catch(err){frame.contentWindow.postMessage({token,rpcId:e.data.rpcId,error:String(err.message||err),status:0},"*")}})();return;}
+      if(e.data.error){cleanup();reject(new Error(e.data.error));return}if(e.data.done){cleanup();resolve(e.data.value)}
+    };
+    window.addEventListener("message",onMsg);
+    frame.srcdoc=`<!doctype html><meta charset="utf-8"><script>
+      const pending=new Map();let rpcSeq=0;const TOKEN=${JSON.stringify(token)};
+      window.fetch=(url,options={})=>new Promise((resolve,reject)=>{const rpcId=++rpcSeq;pending.set(rpcId,{resolve,reject});parent.postMessage({token:TOKEN,rpc:true,rpcId,url:String(url),options:{method:options.method||'GET',headers:options.headers||{},body:options.body||null}},'*')});
+      window.addEventListener('message',async function(ev){const d=ev.data;if(!d)return;if(d.rpcId&&pending.has(d.rpcId)){const p=pending.get(d.rpcId);pending.delete(d.rpcId);if(d.error){p.reject(new Error(d.error));return}const body=String(d.body||'');p.resolve({ok:d.status>=200&&d.status<300,status:d.status,text:async()=>body,json:async()=>JSON.parse(body),headers:{get:()=>null}});return}if(d.token!==TOKEN)return;try{const blob=new Blob([d.code],{type:'text/javascript'});const url=URL.createObjectURL(blob);const mod=await import(url);let target=d.exportName?mod[d.exportName]:mod[d.moduleName];
+      const rpc=(rpcType,payload={})=>new Promise((resolve,reject)=>{const rpcId=++rpcSeq;pending.set(rpcId,{resolve,reject,raw:true});parent.postMessage({token:TOKEN,rpc:true,rpcType,rpcId,...payload},'*')});
+      const request=async(method,url,data,config={})=>{const headers={...(config.headers||{})};let body=data;if(data&&typeof data==='object'&&!(data instanceof FormData)){headers['Content-Type']=headers['Content-Type']||'application/json';body=JSON.stringify(data)}const res=await window.fetch(url,{method,headers,body});const txt=await res.text();let parsed=txt;try{parsed=JSON.parse(txt)}catch(_){}if(!res.ok)throw new Error('HTTP '+res.status);return {data:parsed,status:res.status,headers:res.headers,config};};
+      const axios={get:(url,c={})=>request('GET',url,null,c),post:(url,d,c={})=>request('POST',url,d,c),put:(url,d,c={})=>request('PUT',url,d,c),delete:(url,c={})=>request('DELETE',url,null,c),request:c=>request(c.method||'GET',c.url,c.data,c),create:()=>axios,defaults:{headers:{common:{}}}};
+      const cheerio={load:(html)=>{const doc=new DOMParser().parseFromString(String(html),'text/html');const wrap=(nodes)=>({length:nodes.length,each(fn){nodes.forEach((n,i)=>fn(i,wrap([n])));return this},find(sel){return wrap(nodes.flatMap(n=>Array.from(n.querySelectorAll(sel))))},first(){return wrap(nodes.slice(0,1))},eq(i){return wrap(nodes.slice(i,i+1))},toArray(){return nodes},text(){return nodes.map(n=>n.textContent||'').join('')},html(){return nodes[0]?.innerHTML??null},attr(k){return nodes[0]?.getAttribute(k)??null},map(fn){return nodes.map((n,i)=>fn(i,wrap([n])))}});const $=sel=>typeof sel==='string'?wrap(Array.from(doc.querySelectorAll(sel))):wrap(sel?[sel]:[]);$.root=()=>wrap([doc]);return $}};
+      const Crypto={randomUUID:()=>crypto.randomUUID(),digestStringAsync:async(algorithm,data,options={})=>{const name=String(algorithm).toUpperCase().replace('SHA256','SHA-256').replace('SHA1','SHA-1');const bytes=await crypto.subtle.digest(name,new TextEncoder().encode(String(data)));const arr=new Uint8Array(bytes);return options.encoding==='base64'?btoa(String.fromCharCode(...arr)):Array.from(arr).map(x=>x.toString(16).padStart(2,'0')).join('')}};
+      const kvStore={get:async key=>{const r=await rpc('kv',{action:'get',key});return r.body==='null'?undefined:JSON.parse(r.body)},set:async(key,value)=>{await rpc('kv',{action:'set',key,value})},delete:async key=>{const r=await rpc('kv',{action:'delete',key});return r.body==='true'},keys:async()=>JSON.parse((await rpc('kv',{action:'keys'})).body||'[]'),clear:async()=>{await rpc('kv',{action:'clear'})}};
+      d.args.providerContext={fetch:window.fetch,axios,Crypto,cheerio,commonHeaders:{},getBaseUrl:async()=>d.moduleBase||'',kvStore,openWebView:async()=>{throw new Error('Interactive provider WebView is not supported in this build')}};
+      if(typeof target==='function')target=await target(d.args);else if(d.exportName&&target===undefined)throw new Error('Export '+d.exportName+' not found');parent.postMessage({token:d.token,done:true,value:target===undefined?null:target},'*');URL.revokeObjectURL(url)}catch(err){parent.postMessage({token:d.token,error:String(err&&err.message||err)},'*')}});
+    <\/script>`;
+    frame.onload=()=>frame.contentWindow.postMessage({token,code,moduleName,exportName,args:{...args,providerValue:provider.value,moduleBase:provider.moduleBase}},"*");document.body.appendChild(frame);
+  });
+}
+async function vegaGetCatalog(p){let r=await vegaRun(p,"catalog",null,{});let c=r?.catalog??r;if(typeof c==="function")c=await c();return Array.isArray(c)?c:[]}
+async function vegaGetPosts(p,filter,pageNo){let r=await vegaRun(p,"posts","getPosts",{filter,page:pageNo,providerValue:p.value});return Array.isArray(r)?r:[]}
+function vegaMapPost(x,p,i){return {id:x.id||x.link||`${p.value}-${i}`,title:x.title||x.name||"Untitled",image:x.image||x.poster||x.posterUrl||"",background:x.background||x.image||x.poster||"",description:x.description||x.plot||"",releaseInfo:x.releaseInfo||x.year||"",type:x.type||"movie",link:x.link||x.url||x.id,source:"vega",providerKey:p.key,providerValue:p.value,_vegaProvider:true}}
+async function vegaGetStreams(p,link,type){let r=await vegaRun(p,"stream","getStream",{link,type,providerValue:p.value,isDownload:false});return Array.isArray(r)?r:[]}
+// Restore saved repositories and installed modules; auto-fetch only sources already saved.
+vegaRender();
+if(!VEGA_SOURCES.length){vegaMsg("Add the Vega repository to discover providers.")}
 </script>
 </body>
 </html>
