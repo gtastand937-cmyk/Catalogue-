@@ -25,6 +25,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
@@ -762,8 +763,40 @@ class PlayerActivity : AppCompatActivity() {
         playerView.player = p
 
         val (url, type, q) = sources[si]
+        var codecChecked = false
 
         p.addListener(object : Player.Listener {
+            // MKV/MP4 can contain video or audio codecs this phone can't decode (HEVC 10-bit, Dolby Vision,
+            // DTS, TrueHD, E-AC3...). ExoPlayer then silently skips the track: the seek bar moves but the
+            // screen is black and/or there is no sound. Detect that and recover instead of hanging.
+            override fun onTracksChanged(tracks: Tracks) {
+                if (codecChecked) return
+                val vGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
+                val aGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                if (vGroups.isEmpty() && aGroups.isEmpty()) return
+                val videoBad = vGroups.isNotEmpty() && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, false)
+                val audioBad = aGroups.isNotEmpty() && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, false)
+                if (!videoBad && !audioBad) { codecChecked = true; return }
+                codecChecked = true
+                val vm = vGroups.firstOrNull()?.getTrackFormat(0)?.sampleMimeType?.substringAfter('/') ?: "?"
+                val am = aGroups.firstOrNull()?.getTrackFormat(0)?.sampleMimeType?.substringAfter('/') ?: "?"
+                val at = p.currentPosition
+                val lastOption = oi >= order.size - 1
+                playerView.post {
+                    when {
+                        videoBad && decoderMode != 2 -> {
+                            decoderMode = 2
+                            say("Video codec ($vm) isn't supported by hardware → trying software decoder")
+                            load(at)
+                        }
+                        videoBad -> nextQuality(at, "Video codec ($vm) isn't supported on this device. Trying another stream…")
+                        audioBad && !lastOption ->
+                            nextQuality(at, "Audio codec ($am) isn't supported on this device. Trying another stream…")
+                        audioBad -> say("Audio codec ($am) isn't supported on this device — playing without sound")
+                    }
+                }
+            }
+
             override fun onPlayerError(error: PlaybackException) {
                 val httpCode = (error.cause as? HttpDataSource.InvalidResponseCodeException)?.responseCode ?: 0
                 val ec = error.errorCode

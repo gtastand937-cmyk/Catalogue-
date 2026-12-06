@@ -26,4 +26,7 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer-hls:1.4.1")
     implementation("androidx.media3:media3-exoplayer-dash:1.4.1")
     implementation("androidx.media3:media3-ui:1.4.1")
+    // Software audio decoders (AC3 / E-AC3 / DTS / TrueHD / Opus / FLAC ...) so MKV files with
+    // Dolby/DTS audio play with sound. Picked up automatically by EXTENSION_RENDERER_MODE_ON.
+    implementation("org.jellyfin.media3:media3-ffmpeg-decoder:1.4.1+1")
 }
