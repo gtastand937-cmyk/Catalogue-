@@ -2366,7 +2366,9 @@ async function play(se,ep){
   const ensurePl=()=>{if(!$("#pl").classList.contains("open")){$("#pl").classList.add("open");history.pushState({p:1},"")}};
   let toastEl=null;
   if(NATIVE){
-    if(window.__loadingStream)return;window.__loadingStream=true;
+    // A resolve that never finishes must not block the user forever: after 30s a new tap takes over.
+    if(window.__loadingStream&&Date.now()-(window.__loadingSince||0)<30000)return;
+    window.__loadingStream=true;window.__loadingSince=Date.now();
     toastEl=document.createElement("div");toastEl.textContent="Finding stream on provider…";
     toastEl.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:999px;z-index:99999;font:600 14px system-ui";
     document.body.appendChild(toastEl);
@@ -2608,14 +2610,23 @@ let DL_CTX=null;
 $("#dlCancel").onclick=()=>$("#dlModal").classList.remove("open");
 $("#dlModal").onclick=e=>{if(e.target.id==="dlModal")$("#dlModal").classList.remove("open")};
 
+// Each provider change gets a request id; a slower response for an earlier provider is discarded.
+let DL_REQ=0;
 async function loadDlStreamsForDub(dubIdx){
   const v=D.vers[dubIdx];
+  const tok=++DL_REQ;
+  // Never wait forever on a provider: a timeout or error shows "No streams" instead of "Loading…".
+  const withT=(pr)=>Promise.race([pr.catch(()=>null),new Promise(res=>setTimeout(()=>res(null),25000))]);
   $("#dlQual").innerHTML='<option value="">Loading qualities &amp; sizes…</option>';
   $("#dlSub").innerHTML='<option value="">Loading subtitles…</option>';
-  let r=v?await requestPlay(v,true,DL_CTX.se,DL_CTX.ep):null;
-  if(!good(r)&&v?.fallbackSubjectId){
-    r=await requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,DL_CTX.se,DL_CTX.ep);
-  }
+  let r=null;
+  try{
+    r=v?await withT(requestPlay(v,true,DL_CTX.se,DL_CTX.ep)):null;
+    if(!good(r)&&v?.fallbackSubjectId){
+      r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,DL_CTX.se,DL_CTX.ep));
+    }
+  }catch(e){r=null}
+  if(tok!==DL_REQ)return;
   const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x),sz:Number(x.size||0)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
   DL_CTX.streams=list;
   if(!list.length){
@@ -2631,12 +2642,13 @@ async function loadDlStreamsForDub(dubIdx){
   Promise.all(list.map(async(x,i)=>{
     if(x.sz>0||x.t!=="mp4")return;
     const s=await probeFileSize(x.url);
-    if(s>0){x.sz=s;const opt=$("#dlQual").options[i];if(opt)opt.textContent=`${x.q?x.q+"p ":"Auto "}${x.t.toUpperCase()} (${fmtBytes(s)})`}
+    if(s>0&&tok===DL_REQ){x.sz=s;const opt=$("#dlQual").options[i];if(opt)opt.textContent=`${x.q?x.q+"p ":"Auto "}${x.t.toUpperCase()} (${fmtBytes(s)})`}
   }));
 
   PB=v;
   let caps=[];
-  try{caps=await getCaps(list[0])}catch(e){}
+  try{caps=(await withT(getCaps(list[0])))||[]}catch(e){}
+  if(tok!==DL_REQ)return;
   DL_CTX.subs=caps;
   $("#dlSub").innerHTML='<option value="-1">None</option>'+caps.map((c,i)=>`<option value="${i}">${esc(c.lanName||c.lan||("Sub "+(i+1)))}</option>`).join("");
 }

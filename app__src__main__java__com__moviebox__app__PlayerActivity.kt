@@ -114,6 +114,9 @@ class PlayerActivity : AppCompatActivity() {
     private var decoderMode = 0
     private var hdrEnabled = true
     private var dolbyEnabled = true
+    // Set automatically after a hardware decoder failure. Kept separate from decoderMode so the
+    // user's own choice is not overwritten; cleared when the user picks a decoder manually.
+    private var fallbackSoftware = false
 
     private fun savePlayerPrefs() {
         getSharedPreferences("player_prefs", MODE_PRIVATE).edit()
@@ -378,6 +381,7 @@ class PlayerActivity : AppCompatActivity() {
             .setItems(checked) { _, which ->
                 if (which != decoderMode) {
                     decoderMode = which
+                    fallbackSoftware = false
                     savePlayerPrefs()
                     Toast.makeText(this, "Decoder: ${labels[which]}", Toast.LENGTH_SHORT).show()
                     load(player?.currentPosition ?: 0L)
@@ -963,7 +967,7 @@ class PlayerActivity : AppCompatActivity() {
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
 
-        when (decoderMode) {
+        when (if (fallbackSoftware) 2 else decoderMode) {
             1 -> { // Hardware preferred
                 factory.setMediaCodecSelector(MediaCodecSelector.DEFAULT)
             }
@@ -1014,8 +1018,10 @@ class PlayerActivity : AppCompatActivity() {
                 val vGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
                 val aGroups = tracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
                 if (vGroups.isEmpty() && aGroups.isEmpty()) return
-                val videoBad = vGroups.isNotEmpty() && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, false)
-                val audioBad = aGroups.isNotEmpty() && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, false)
+                // allowExceedsCapabilities = true: a 4K/HDR stream whose decoder exists but is rated lower
+                // must still be attempted. Only a missing decoder counts as unsupported.
+                val videoBad = vGroups.isNotEmpty() && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO, true)
+                val audioBad = aGroups.isNotEmpty() && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO, true)
                 if (!videoBad && !audioBad) { codecChecked = true; return }
                 codecChecked = true
                 val vm = vGroups.firstOrNull()?.getTrackFormat(0)?.sampleMimeType?.substringAfter('/') ?: "?"
@@ -1024,8 +1030,8 @@ class PlayerActivity : AppCompatActivity() {
                 val lastOption = oi >= order.size - 1
                 playerView.post {
                     when {
-                        videoBad && decoderMode != 2 -> {
-                            decoderMode = 2
+                        videoBad && !fallbackSoftware -> {
+                            fallbackSoftware = true
                             say("Video codec ($vm) isn't supported by hardware → trying software decoder")
                             load(at)
                         }
@@ -1052,11 +1058,13 @@ class PlayerActivity : AppCompatActivity() {
                         httpCode == 429 && busyRetries < 3 -> {
                             busyRetries++
                             say("Server is busy, retrying…")
-                            playerView.postDelayed({ load(at) }, 3000L * busyRetries)
+                            // Do not reload if the user already left: that would create a new ExoPlayer
+                            // (and hardware decoder) after onDestroy() and never release it.
+                            playerView.postDelayed({ if (!isFinishing && !isDestroyed) load(at) }, 3000L * busyRetries)
                         }
                         // Decoder failed → if we are on Hardware/Auto, try Software once
-                        decoderIssue && decoderMode != 2 -> {
-                            decoderMode = 2
+                        decoderIssue && !fallbackSoftware -> {
+                            fallbackSoftware = true
                             say("Hardware decoder failed → switching to Software")
                             load(at)
                         }
