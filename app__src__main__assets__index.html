@@ -3112,7 +3112,7 @@ async function vegaInstall(provider){
   const first=!provider.installed;
   provider.installed=true;provider.installedAt=Date.now();provider.version=provider.availableVersion||provider.version;
   provider.moduleBase=`${source.url.replace(/\/+$/,"")}/${path}`;provider.files=Object.keys(modules);
-  if(first)provider.enabled=!provider.manifestDisabled;
+  if(first)provider.enabled=true;
   vegaClearMem(provider);vegaSave();vegaRender();
 }
 function vegaFind(key){return (window.VEGA_INSTALLED||[]).find(p=>p.key===key)}
@@ -3154,7 +3154,7 @@ $("#vegaProvidersList").onclick=async e=>{
     b.disabled=true;b.textContent=action==="update"?"UPDATING…":"INSTALLING…";
     delete VEGA_INSTALL_ERRORS[p.key];vegaMsg(`${action==="update"?"Updating":"Installing"} ${p.display_name}…`);
     const wasInstalled=!!p.installed;
-    try{await vegaInstall(p);if(!wasInstalled)p.enabled=!p.manifestDisabled;else if(p.manifestDisabled)p.enabled=false;delete VEGA_INSTALL_ERRORS[p.key];vegaSave();vegaRender();vegaMsg(`${p.display_name} ${action==="update"?"updated":"installed"} successfully.`)}
+    try{await vegaInstall(p);if(!wasInstalled)p.enabled=true;delete VEGA_INSTALL_ERRORS[p.key];vegaSave();vegaRender();vegaMsg(`${p.display_name} ${action==="update"?"updated":"installed"} successfully.`)}
     catch(err){VEGA_INSTALL_ERRORS[p.key]=String(err&&err.message||err).slice(0,150);LOG.push(`Provider ${action} ${p.display_name}: ${VEGA_INSTALL_ERRORS[p.key]}`);vegaRender();vegaMsg(`${p.display_name} could not ${action}: ${VEGA_INSTALL_ERRORS[p.key]}`,true)}
     return;
   }
@@ -3181,7 +3181,7 @@ async function vegaInstallAll({automatic=false}={}){
   vegaMsg(`${automatic?"Startup repository refresh: ":"Repository refresh: "}downloading files for ${total} providers…`);
   const worker=async()=>{while(cursor<pending.length){const p=pending[cursor++];
     const wasInstalled=!!p.installed;
-    try{await vegaInstall(p);if(!wasInstalled)p.enabled=!p.manifestDisabled;else if(p.manifestDisabled)p.enabled=false;delete VEGA_INSTALL_ERRORS[p.key];ok++}
+    try{await vegaInstall(p);if(!wasInstalled)p.enabled=true;delete VEGA_INSTALL_ERRORS[p.key];ok++}
     catch(err){VEGA_INSTALL_ERRORS[p.key]=String(err&&err.message||err).slice(0,150);failed++;LOG.push(`Provider sync ${p.display_name}: ${VEGA_INSTALL_ERRORS[p.key]}`)}
     done++;if(fill)fill.style.width=Math.round(done/total*100)+"%";
     vegaMsg(`Syncing provider files · ${done}/${total} complete · ${ok} refreshed · ${failed} failed`);
@@ -3194,7 +3194,7 @@ async function vegaInstallAll({automatic=false}={}){
 }
 $("#vegaSearch")?.addEventListener("input",vegaRender);
 $("#vegaInstallAll")?.addEventListener("click",()=>vegaInstallAll());
-$("#vegaEnableAll")?.addEventListener("click",()=>{let n=0;VEGA_INSTALLED.forEach(p=>{if(p.installed&&!p.manifestDisabled){p.enabled=true;n++}});vegaSave();vegaRender();vegaMsg(`${n} installed providers enabled.`)});
+$("#vegaEnableAll")?.addEventListener("click",()=>{let n=0;VEGA_INSTALLED.forEach(p=>{if(p.installed){p.enabled=true;n++}});vegaSave();vegaRender();vegaMsg(`${n} installed providers enabled.`)});
 $("#vegaDisableAll")?.addEventListener("click",()=>{VEGA_INSTALLED.forEach(p=>p.enabled=false);vegaSave();vegaRender();if(VEGA_ACTIVE){VEGA_ACTIVE="";mode="cat";tabs();reset()}vegaMsg("All providers disabled. You can enable individual sources anytime.")});
 
 // ---------- native HTTP for provider code ----------
@@ -3744,6 +3744,8 @@ vegaRender();
     vegaMsg("Refreshing public manifest and provider catalogue…");
     await vegaLoadSource(VEGA_DEFAULT_MANIFEST);
     VEGA_INSTALLED.forEach(p=>{if(p.installed&&p.enabled===undefined)p.enabled=true});
+    // One-time: enable every installed provider, including ones the manifest had marked disabled.
+    if(!localStorage.getItem("vega_enable_all_v2")){VEGA_INSTALLED.forEach(p=>{if(p.installed)p.enabled=true});localStorage.setItem("vega_enable_all_v2","1")}
     vegaSave();vegaRender();
     const ready=VEGA_INSTALLED.filter(p=>p.installed).length;
     const outdated=VEGA_INSTALLED.filter(p=>p.installed&&p.availableVersion&&String(p.availableVersion)!==String(p.version)).length;

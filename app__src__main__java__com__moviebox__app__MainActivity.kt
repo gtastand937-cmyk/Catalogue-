@@ -54,6 +54,23 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
+    // Reads at most `cap` bytes of a response. Provider pages/JSON are small; without this cap a
+    // provider link that points at a video file would be loaded whole into RAM, base64-encoded and
+    // pushed into the WebView, which exhausts memory and crashes the app.
+    private fun readCapped(stream: java.io.InputStream?, cap: Int = 3 * 1024 * 1024): ByteArray {
+        if (stream == null) return ByteArray(0)
+        stream.use { inp ->
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(16 * 1024)
+            while (out.size() < cap) {
+                val n = inp.read(buf, 0, minOf(buf.size, cap - out.size()))
+                if (n <= 0) break
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+    }
+
     inner class Bridge {
         // Native HTTP: no CORS, and we can send any header the provider wants.
         @JavascriptInterface
@@ -76,7 +93,7 @@ class MainActivity : AppCompatActivity() {
                     h.keys().forEach { k -> c.setRequestProperty(k, h.getString(k)) }
                     status = c.responseCode
                     val stream = if (status in 200..299) c.inputStream else c.errorStream
-                    body = stream?.readBytes() ?: ByteArray(0)
+                    body = readCapped(stream)
                 } catch (e: Exception) {
                     status = 0
                 }
@@ -106,7 +123,7 @@ class MainActivity : AppCompatActivity() {
                     c.outputStream.use { os -> os.write(bodyStr.toByteArray(Charsets.UTF_8)) }
                     status = c.responseCode
                     val stream = if (status in 200..299) c.inputStream else c.errorStream
-                    body = stream?.readBytes() ?: ByteArray(0)
+                    body = readCapped(stream)
                 } catch (_: Exception) {
                     status = 0
                 }
@@ -139,7 +156,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     status = c.responseCode
                     val stream = if (status in 200..299) c.inputStream else c.errorStream
-                    body = stream?.readBytes() ?: ByteArray(0)
+                    body = readCapped(stream)
                 } catch (e: Exception) {
                     status = 0
                     body = (e.message ?: "Network error").toByteArray(Charsets.UTF_8)
