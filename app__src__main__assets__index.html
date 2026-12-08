@@ -846,6 +846,10 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
       <div class="provider-progress" id="vegaProgress" hidden><span id="vegaProgressFill"></span></div>
       <div id="vegaMessage" role="status" aria-live="polite" class="provider-message"><span class="provider-message-dot"></span><span>Preparing your provider library…</span></div>
       <div id="vegaProvidersList" class="provider-list"></div>
+      <div class="provider-panel special-panel">
+        <div class="provider-panel-head external-head"><div><b>Special providers</b><small>Built from the MovieBox-TUI project · signed API · movies, direct MP4 streams</small></div></div>
+        <div id="specialList" class="provider-list"></div>
+      </div>
       <div class="provider-cookie"><div class="provider-cookie-icon">⌁</div><div class="provider-cookie-content"><label for="sbCookieInp">FebBox access cookie <span>OPTIONAL</span></label><small>Use your FebBox “ui” cookie if daily bandwidth is reached.</small><input id="sbCookieInp" type="password" placeholder="Paste cookie here (optional)" autocomplete="off"></div></div>
     </div>
   </div>
@@ -936,6 +940,251 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
   </div>
 </div>
 
+<script>
+// MovieBox request signing, ported from src/providers/moviebox/crypto.rs (MovieBox-TUI).
+// Pure JS MD5 + HMAC-MD5, because WebView crypto.subtle has no MD5.
+(function (g) {
+  "use strict";
+  function md5Bytes(msg) {
+    const K = new Uint32Array(64), S = [7,12,17,22,7,12,17,22,7,12,17,22,7,12,17,22,5,9,14,20,5,9,14,20,5,9,14,20,5,9,14,20,4,11,16,23,4,11,16,23,4,11,16,23,4,11,16,23,6,10,15,21,6,10,15,21,6,10,15,21,6,10,15,21];
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) >>> 0;
+    const len = msg.length, withPad = ((len + 8) >>> 6) * 64 + 64;
+    const buf = new Uint8Array(Math.ceil((len + 9) / 64) * 64);
+    buf.set(msg); buf[len] = 0x80;
+    const bits = len * 8;
+    const dv = new DataView(buf.buffer);
+    dv.setUint32(buf.length - 8, bits >>> 0, true);
+    dv.setUint32(buf.length - 4, Math.floor(bits / 4294967296), true);
+    let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+    const M = new Uint32Array(16);
+    for (let off = 0; off < buf.length; off += 64) {
+      for (let i = 0; i < 16; i++) M[i] = dv.getUint32(off + i * 4, true);
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, gi;
+        if (i < 16) { F = (B & C) | (~B & D); gi = i; }
+        else if (i < 32) { F = (D & B) | (~D & C); gi = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; gi = (3 * i + 5) % 16; }
+        else { F = C ^ (B | ~D); gi = (7 * i) % 16; }
+        F = (F + A + K[i] + M[gi]) >>> 0;
+        A = D; D = C; C = B;
+        B = (B + ((F << S[i]) | (F >>> (32 - S[i])))) >>> 0;
+      }
+      a0 = (a0 + A) >>> 0; b0 = (b0 + B) >>> 0; c0 = (c0 + C) >>> 0; d0 = (d0 + D) >>> 0;
+    }
+    const out = new Uint8Array(16), o = new DataView(out.buffer);
+    o.setUint32(0, a0, true); o.setUint32(4, b0, true); o.setUint32(8, c0, true); o.setUint32(12, d0, true);
+    return out;
+  }
+  const toHex = (b) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  const enc = new TextEncoder();
+  function md5Hex(str) { return toHex(md5Bytes(enc.encode(str))); }
+  function hmacMd5Base64(keyBytes, msgBytes) {
+    let key = keyBytes.length > 64 ? md5Bytes(keyBytes) : keyBytes;
+    const k = new Uint8Array(64); k.set(key);
+    const ipad = new Uint8Array(64 + msgBytes.length), opad = new Uint8Array(64 + 16);
+    for (let i = 0; i < 64; i++) { ipad[i] = k[i] ^ 0x36; opad[i] = k[i] ^ 0x5c; }
+    ipad.set(msgBytes, 64);
+    const inner = md5Bytes(ipad);
+    opad.set(inner, 64);
+    const mac = md5Bytes(opad);
+    let bin = ""; for (const x of mac) bin += String.fromCharCode(x);
+    return btoa(bin);
+  }
+  const DEFAULT_SECRET = new Uint8Array([0xef,0xa8,0x91,0x97,0x4e,0xec,0xd3,0x14,0x8d,0xf6,0x3a,0xa6,0x11,0x60,0x2d,0xef,0xd1,0x01,0x25,0x9b,0xa5,0x21,0x02,0x2c,0x57,0xae,0x05,0x66,0xbd,0x8e]);
+  const STOCK_CERT_SHA256 = "03d4b741632d136bc23e2de4c6adcdb7712f1980b619c183221801730bbd0410";
+  const BUILD_TAG_SALT = "oneroom";
+  const SIG_BODY_MAX = 102400;
+
+  function buildTagForCert(tsMs, rand, certHex) {
+    const stamp = `${Math.floor(tsMs / 1000)}${String(tsMs % 1000).padStart(3, "0")}000${rand}`;
+    return `${stamp}.${md5Hex(certHex + BUILD_TAG_SALT + stamp)}`;
+  }
+  function generateClientToken(ts) {
+    const s = String(ts);
+    return `${s},${md5Hex(s.split("").reverse().join(""))}`;
+  }
+  function sortedQuery(url) {
+    const u = new URL(url);
+    const keys = [...new Set([...u.searchParams.keys()])].sort();
+    const parts = [];
+    for (const k of keys) for (const v of u.searchParams.getAll(k)) parts.push(`${k}=${v}`);
+    return parts.join("&");
+  }
+  function canonicalString(method, accept, contentType, url, body, tsMs) {
+    const u = new URL(url);
+    const q = sortedQuery(url);
+    const canonUrl = q ? `${u.pathname}?${q}` : u.pathname;
+    let bodyHash = "", bodyLen = "";
+    if (body != null) {
+      const bytes = enc.encode(body);
+      bodyLen = String(bytes.length);
+      bodyHash = toHex(md5Bytes(bytes.length > SIG_BODY_MAX ? bytes.subarray(0, SIG_BODY_MAX) : bytes));
+    }
+    return [method.toUpperCase(), accept || "", contentType || "", bodyLen, String(tsMs), bodyHash, canonUrl].join("\n");
+  }
+  function trSignature(method, accept, contentType, url, body, tsMs) {
+    const canon = canonicalString(method, accept, contentType, url, body, tsMs);
+    return `${tsMs}|2|${hmacMd5Base64(DEFAULT_SECRET, enc.encode(canon))}`;
+  }
+  function clientInfoWithBuild(clientInfo, tag) {
+    try { const o = JSON.parse(clientInfo); o["X-Client-Build"] = tag; return JSON.stringify(o); }
+    catch (e) { return clientInfo; }
+  }
+  // Returns plain header object. authToken is optional (visitor-login needs none).
+  function signedHeaders(method, url, body, authToken, userAgent, clientInfo, spoofedIp, nowMs) {
+    const ts = nowMs != null ? nowMs : Date.now();
+    const accept = "application/json", ct = "application/json";
+    const buildTag = buildTagForCert(ts, Math.floor(Math.random() * 1000), STOCK_CERT_SHA256);
+    const h = {
+      "User-Agent": userAgent,
+      "Accept": accept,
+      "Content-Type": ct,
+      "x-client-token": generateClientToken(ts),
+      "x-tr-signature": trSignature(method, accept, ct, url, body, ts),
+      "x-client-build": buildTag,
+      "x-client-info": clientInfoWithBuild(clientInfo, buildTag),
+      "x-client-status": "0",
+      "x-forwarded-for": spoofedIp || "",
+    };
+    if (authToken) h["Authorization"] = `Bearer ${authToken}`;
+    return h;
+  }
+  g.MBSign = { md5Hex, hmacMd5Base64, buildTagForCert, generateClientToken, sortedQuery, canonicalString, trSignature, signedHeaders, toHex, md5Bytes };
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
+<script>
+// MovieBox (MovieBox-TUI repo) Special provider. Direct-MP4 streams only.
+// http(method, url, headers, bodyString) -> Promise<{status:number, text:string}>
+(function (g) {
+  "use strict";
+  const HOSTS = ["https://api6.aoneroom.com","https://api5.aoneroom.com","https://api4.aoneroom.com","https://api4sg.aoneroom.com","https://api3.aoneroom.com","https://api6sg.aoneroom.com","https://api.inmoviebox.com"];
+  const RETRY = [403,406,407,429,500,502,503,504];
+  const UA_CI = (() => {
+    const pick = (a) => a[Math.floor(Math.random() * a.length)];
+    const ver = pick(["50020117","50020118","50020119","50020120","50020121"]);
+    const android = pick([["9","PQ3A.190605.03081104"],["10","QP1A.191005.007.A3"],["11","RP1A.200720.011"],["12","S1B.220414.015"],["13","TQ2A.230405.003"]]);
+    const device = pick(["23078RKD5C","2201117TY","2201117TG","22101316G","21121210G","M2012K11AG","M2007J20CG"]);
+    const net = pick(["NETWORK_WIFI","NETWORK_MOBILE"]);
+    const tz = pick(["Asia/Kolkata","Asia/Shanghai","Asia/Tokyo","America/New_York","Europe/London"]);
+    const hex = (n) => Array.from({length:n}, () => Math.floor(Math.random()*16).toString(16)).join("");
+    const ci = JSON.stringify({package_name:"com.community.oneroom",version_name:"4.0.01.0813.03",version_code:Number(ver),os:"android",os_version:android[0],install_ch:"ps",device_id:hex(32),install_store:"ps",gaid:"",brand:"Redmi",model:device,system_language:"en",net,region:"US",timezone:tz,sp_code:"40401","X-Play-Mode":"2"});
+    return { ua: `com.community.oneroom/${ver} (Linux; U; Android ${android[0]}; en_US; ${device}; Build/${android[1]}; Cronet/135.0.7012.3)`, clientInfo: ci };
+  })();
+
+  let session = null; // {token, exp}
+  let activeIdx = 0;
+  let initPromise = null;
+
+  function isValid(s) { return s && s.token && (!s.exp || s.exp - 60000 > Date.now()); }
+  function expOf(token) {
+    try { const p = JSON.parse(atob(token.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))); return p.exp ? p.exp * 1000 : 0; } catch (e) { return 0; }
+  }
+
+  async function reqHosts(http, method, path, body, token) {
+    let lastErr = "hosts exhausted";
+    for (let i = 0; i < HOSTS.length; i++) {
+      const idx = (activeIdx + i) % HOSTS.length;
+      const url = HOSTS[idx] + path;
+      const h = MBSign.signedHeaders(method, url, body, token, UA_CI.ua, UA_CI.clientInfo, "");
+      let r;
+      try { r = await http(method, url, h, body); } catch (e) { lastErr = String(e); activeIdx = (idx + 1) % HOSTS.length; continue; }
+      if (RETRY.includes(r.status)) { activeIdx = (idx + 1) % HOSTS.length; lastErr = "status " + r.status; continue; }
+      activeIdx = idx;
+      if (r.status < 200 || r.status > 299) { const e = new Error("status " + r.status); e.status = r.status; throw e; }
+      let j; try { j = JSON.parse(r.text); } catch (e) { lastErr = "bad json"; continue; }
+      return j;
+    }
+    throw new Error(lastErr);
+  }
+
+  async function ensureSession(http) {
+    if (isValid(session)) return session.token;
+    if (!initPromise) {
+      initPromise = (async () => {
+        const j = await reqHosts(http, "POST", "/wefeed-mobile-bff/user-api/visitor-login", "{}", null);
+        const token = j && j.token;
+        if (!token || !String(token).trim()) throw new Error("no visitor token");
+        session = { token, exp: expOf(token) || (Date.now() + 3600000) };
+        return token;
+      })().finally(() => { initPromise = null; });
+    }
+    return initPromise;
+  }
+
+  async function api(http, method, path, bodyObj) {
+    const body = bodyObj == null ? null : JSON.stringify(bodyObj);
+    const token = await ensureSession(http);
+    try { return await reqHosts(http, method, path, body, token); }
+    catch (e) {
+      if (e.status === 401 || e.status === 403) { session = null; const t = await ensureSession(http); return reqHosts(http, method, path, body, t); }
+      throw e;
+    }
+  }
+
+  const asId = (v) => (v == null ? "" : String(v));
+  const yearOf = (s) => { const m = String(s || "").match(/\d{4}/); return m ? m[0] : ""; };
+
+  // Search: data.results[0].subjects[] or data.list[]
+  function parseSearch(j) {
+    const d = j && j.data;
+    let subs = d && d.results && d.results[0] && d.results[0].subjects;
+    if (!Array.isArray(subs)) subs = d && Array.isArray(d.list) ? d.list : (Array.isArray(j.list) ? j.list : []);
+    return subs.map((s) => ({
+      provider: "moviebox", id: asId(s.subjectId || s.id), title: s.title || s.name || "Unknown",
+      type: Number(s.subjectType || s.stype || 1) === 2 ? "series" : "movie",
+      year: yearOf(s.releaseDate || s.year || s.releaseInfo),
+      poster: (s.cover && s.cover.url) || s.coverUrl || s.poster || s.pic || "",
+      seasons: Number(s.season) || 0,
+    })).filter((x) => x.id);
+  }
+
+  // Direct-MP4 only: skip notice links, signed-policy-only links, and DASH/HLS manifests.
+  function isNotice(u) { return /deprecat|notice|update/i.test(u); }
+  function resToNum(x) { const n = parseInt(String(x), 10); return Number.isFinite(n) ? n : 0; }
+
+  // Streams from play-info/v2 (movies & episodes): data.streams[] with url, format, resolutions
+  function parseStreams(j) {
+    const d = (j && j.data) || j || {};
+    const list = Array.isArray(d.streams) ? d.streams : [];
+    const out = [];
+    for (const s of list) {
+      const url = s.url || "";
+      if (!url || isNotice(url)) continue;
+      const fmt = String(s.format || "MP4").toUpperCase();
+      if (fmt === "HLS" || fmt === "M3U8" || fmt === "DASH" || fmt === "MPD" || /\.(m3u8|mpd)(\?|$)/i.test(url)) continue;
+      const q = resToNum(s.resolutions || s.resolution || "");
+      out.push({ url, type: "mp4", q, resolutions: q ? String(q) : "", ext: "mp4", size: Number(s.size) || 0, name: s.title || "MovieBox", provider: "MovieBox", headers: { Referer: "https://officialmoviebox.com/" } });
+    }
+    return out.sort((a, b) => b.q - a.q);
+  }
+
+  function create(http) {
+    return {
+      key: "moviebox_tui", name: "MovieBox (TUI)", special: true,
+      async search(query, page = 1) {
+        const j = await api(http, "POST", "/wefeed-mobile-bff/subject-api/search/v2", { keyword: query, page, perPage: 15, subjectType: 0 });
+        return parseSearch(j);
+      },
+      async details(id) {
+        const j = await api(http, "GET", "/wefeed-mobile-bff/subject-api/get?subjectId=" + encodeURIComponent(id), null);
+        return (j && j.data) || j;
+      },
+      async streams(id, season = 0, episode = 0) {
+        const path = season === 0 && episode === 0
+          ? "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId=" + encodeURIComponent(id)
+          : "/wefeed-mobile-bff/subject-api/play-info/v2?subjectId=" + encodeURIComponent(id) + "&se=" + season + "&ep=" + episode;
+        const j = await api(http, "GET", path, null);
+        return parseStreams(j);
+      },
+    };
+  }
+
+  g.MovieBoxSpecial = { create, parseSearch, parseStreams, isNotice, _state: () => ({ session, activeIdx }) };
+})(typeof globalThis !== "undefined" ? globalThis : this);
+
+</script>
 <script>
 const NUVIO_BASE="https://catalog.nuvio.tv/%7B%22language%22%3A%22en-US%22%2C%22region%22%3A%22IN%22%7D";
 const NUVIO_MANIFEST=NUVIO_BASE+"/manifest.json";
@@ -1291,6 +1540,7 @@ async function load(){
   }
   try{
     const skipVal=(page-1)*24;
+    if(mode==="search"&&page===1&&specialOn("moviebox_tui"))specialSearchInto($("#q").value.trim());
     if(mode==="vega"){
       const provider=(window.VEGA_INSTALLED||[]).find(p=>p.key===VEGA_ACTIVE&&p.enabled);
       if(!provider)throw new Error("Provider is not installed or enabled");
@@ -1441,6 +1691,60 @@ document.addEventListener("click",e=>{
 });
 $("#grid").onclick=e=>{const c=e.target.closest(".c");if(c)openDet(items[c.dataset.i])};
 
+// ---- Special providers (ported from MovieBox-TUI) ----
+const SPECIAL_DEFS=[{key:"moviebox_tui",name:"MovieBox (TUI)",note:"Signed MovieBox API · movies · direct MP4 streams"}];
+let SPECIAL_ON=(()=>{try{return Object.assign({moviebox_tui:true},JSON.parse(localStorage.getItem("special_on_v1")||"{}"))}catch(e){return {moviebox_tui:true}}})();
+const specialOn=k=>!!SPECIAL_ON[k];
+let SPECIAL_DEFAULT=(()=>{try{return localStorage.getItem("special_default_v1")!=="off"}catch(e){return true}})();
+function specialSave(){try{localStorage.setItem("special_on_v1",JSON.stringify(SPECIAL_ON));localStorage.setItem("special_default_v1",SPECIAL_DEFAULT?"on":"off")}catch(e){}}
+const specialDefaultOn=()=>SPECIAL_DEFAULT&&specialOn("moviebox_tui");
+let SPECIAL_MB=null;
+const specialMB=()=>SPECIAL_MB||(SPECIAL_MB=MovieBoxSpecial.create((m,u,h,b)=>vegaHttp(m,u,h,b,20000).then(r=>({status:r.status,text:r.body}))));
+function specialRender(){
+  const list=$("#specialList");if(!list)return;
+  const rows=SPECIAL_DEFS.map(d=>{const on=specialOn(d.key);return `<article class="vega-provider ${on?"is-enabled":""}"><div class="vega-provider-info"><div class="vega-provider-name">${esc(d.name)}</div><div class="vega-provider-meta"><span>${esc(d.note)}</span></div></div><div class="vega-actions"><button class="vega-action ${on?"secondary":""}" data-special="${esc(d.key)}">${on?"Disable":"Enable"}</button></div></article>`});
+  const dOn=SPECIAL_DEFAULT;
+  rows.push(`<article class="vega-provider ${dOn?"is-enabled":""}"><div class="vega-provider-info"><div class="vega-provider-name">Use MovieBox (TUI) first</div><div class="vega-provider-meta"><span>Stream and download from MovieBox (TUI) when the title matches, otherwise use the other providers</span></div></div><div class="vega-actions"><button class="vega-action ${dOn?"secondary":""}" data-special-default>${dOn?"On":"Off"}</button></div></article>`);
+  list.innerHTML=rows.join("");
+}
+$("#specialList")?.addEventListener("click",e=>{
+  const d=e.target.closest("[data-special-default]");
+  if(d){SPECIAL_DEFAULT=!SPECIAL_DEFAULT;specialSave();specialRender();return}
+  const b=e.target.closest("[data-special]");if(!b)return;
+  const k=b.dataset.special;SPECIAL_ON[k]=!specialOn(k);specialSave();specialRender();if(mode==="search")reset();
+});
+async function specialSearchInto(term){
+  if(!term)return;
+  try{
+    const r=await specialMB().search(term,1);
+    if($("#q").value.trim()!==term||mode!=="search")return;
+    const arr=r.map(x=>({title:x.title,image:x.poster||"",id:x.id,year:x.year,type:x.type,source:"special",providerKey:"moviebox_tui",link:x.id,releaseInfo:x.year}));
+    if(!arr.length)return;
+    items=items.concat(arr);draw(arr);
+  }catch(e){}
+}
+const specialMatchCache=new Map();
+async function specialFindFor(title,year){
+  const key=String(title||"").toLowerCase()+"|"+(year||"");
+  if(specialMatchCache.has(key))return specialMatchCache.get(key);
+  const norm=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]+/g,"");
+  const res=await specialMB().search(title,1);
+  const want=norm(title);
+  const hit=res.find(r=>norm(r.title)===want&&(!year||!r.year||String(r.year)===String(year)))||null;
+  specialMatchCache.set(key,hit);
+  return hit;
+}
+// Default source: MovieBox (TUI) streams for this title, or [] so the other providers are used.
+async function specialDefaultStreams(title,year,se,ep){
+  if(!specialDefaultOn()||!title)return [];
+  try{
+    const hit=await specialFindFor(title,year);
+    if(!hit)return [];
+    return await specialMB().streams(hit.id,se||0,ep||0);
+  }catch(e){return []}
+}
+specialRender();
+
 // ---- detail (shared across Nuvio, Cinemeta, TVMaze, Jikan, iTunes) ----
 async function openDet(it){
   $("#det").classList.add("open");history.pushState({d:1},"");
@@ -1449,7 +1753,9 @@ async function openDet(it){
   $("#dbody").innerHTML=`<h2>${esc(it.title)}</h2><p>Loading…</p>`;
   try{
     let m=null;
-    if(it.source==="vega"){
+    if(it.source==="special"){
+      m={id:String(it.link||it.id),type:it.type==="series"?"series":"movie",name:it.title,poster:it.image,background:it.image,description:"",releaseInfo:String(it.year||""),videos:[]};
+    }else if(it.source==="vega"){
       const provider=(window.VEGA_INSTALLED||[]).find(p=>p.key===it.providerKey);
       if(!provider)throw new Error("External provider is no longer installed");
       const raw=await vegaGetMeta(provider,it.link);
@@ -1616,7 +1922,7 @@ function renderDet(it,m){
   const year=String(m.releaseInfo||it.releaseInfo||"").slice(0,4);
   const unreleasedDate=isUnreleased(m,year);
   const trailer=extractTrailer(m);
-  D={id:m.id||it.id,type:m.type||it.type,title:cleanTitle,origTitle,altTitles,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m)),unreleased:unreleasedDate,trailer,unavailable:false,vegaProviderKey:it._vegaProvider?it.providerKey:null,vegaProviderValue:it._vegaProvider?it.providerValue:null,vegaLink:it._vegaProvider?it.link:null};
+  D={specialKey:it.source==="special"?it.providerKey:"",specialId:it.source==="special"?String(it.link||it.id):"",id:m.id||it.id,type:m.type||it.type,title:cleanTitle,origTitle,altTitles,year,seasons,se:0,ep:0,vers:[],v:0,mature:!!(it._mature||needsAgeConfirm(m)),unreleased:unreleasedDate,trailer,unavailable:false,vegaProviderKey:it._vegaProvider?it.providerKey:null,vegaProviderValue:it._vegaProvider?it.providerValue:null,vegaLink:it._vegaProvider?it.link:null};
   const meta=[year,m.country].filter(Boolean).join(" · ");
   const stars=(m.cast||[]).filter(Boolean).slice(0,6).join(", ");
   $("#dbody").innerHTML=`<h2>${esc(D.title)}</h2>${origTitle&&nrm(origTitle)!==nrm(D.title)?`<div style="color:var(--mu);font-size:13px;margin:-4px 0 6px">${esc(origTitle)}</div>`:""}
@@ -1671,8 +1977,12 @@ function renderDet(it,m){
     $("#pnote").textContent="External provider ready — stream will be resolved when you press Play.";
     D.unavailable=false;
   }
+  if(it.source==="special"){
+    $("#pnote").textContent="MovieBox (TUI) ready — stream will be resolved when you press Play.";
+    D.unavailable=false;
+  }
   // Pre-check built-in provider availability before opening the player
-  if(!unreleasedDate&&!it._vegaProvider){
+  if(!unreleasedDate&&!it._vegaProvider&&it.source!=="special"){
     const curDetId=D.id;
     (async()=>{
       try{
@@ -2378,6 +2688,18 @@ async function play(se,ep){
   $("#srcs").innerHTML="";$("#sub").hidden=true;LOG=[];$("#pst").textContent="Loading streams…";
 
   try{
+    const spStreams=D.specialKey?null:await specialDefaultStreams(D.title,D.year,se||0,ep||0);
+    if(D.specialKey||(spStreams&&spStreams.length)){
+      const streams=D.specialKey?await specialMB().streams(D.specialId,se||0,ep||0).catch(()=>[]):spStreams;
+      if(!streams.length)throw new Error("MovieBox (TUI) has no direct MP4 streams for this title");
+      SRC=streams.map(x=>({...x,t:stype(x)}));
+      PB={provider:"special",providerValue:"moviebox_tui"};
+      $("#srcs").innerHTML=SRC.map((x,i)=>`<button class="sn" data-i="${i}">${x.q?x.q+"p ":""}MP4</button>`).join("");
+      if(window.Android&&Android.playNative){
+        Android.playNative(JSON.stringify({title:$("#pt").textContent,baseTitle:D.title,movie:!se,se:se||0,ep:ep||0,startPos:window.__resumeAt||0,sources:SRC.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{},...nativeSrcMeta(x)})),subs:[]}));window.__resumeAt=0;done();return;
+      }
+      ensurePl();setSrc(0);done();return;
+    }
     if(D.vegaProviderKey){
       const provider=vegaFind(D.vegaProviderKey);
       if(!provider)throw new Error("External provider is not installed");
@@ -2619,15 +2941,17 @@ async function loadDlStreamsForDub(dubIdx){
   const withT=(pr)=>Promise.race([pr.catch(()=>null),new Promise(res=>setTimeout(()=>res(null),25000))]);
   $("#dlQual").innerHTML='<option value="">Loading qualities &amp; sizes…</option>';
   $("#dlSub").innerHTML='<option value="">Loading subtitles…</option>';
+  const spList=await specialDefaultStreams(D.title,D.year,DL_CTX.se,DL_CTX.ep);
+  if(tok!==DL_REQ)return;
   let r=null;
   try{
-    r=v?await withT(requestPlay(v,true,DL_CTX.se,DL_CTX.ep)):null;
-    if(!good(r)&&v?.fallbackSubjectId){
+    r=(v&&!spList.length)?await withT(requestPlay(v,true,DL_CTX.se,DL_CTX.ep)):null;
+    if(!spList.length&&!good(r)&&v?.fallbackSubjectId){
       r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,DL_CTX.se,DL_CTX.ep));
     }
   }catch(e){r=null}
   if(tok!==DL_REQ)return;
-  const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x),sz:Number(x.size||0)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
+  const list=(spList.length?spList:sources(r)).map(x=>({...x,q:spList.length?x.q:qual(x),t:stype(x),sz:Number(x.size||0)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
   DL_CTX.streams=list;
   if(!list.length){
     $("#dlQual").innerHTML='<option value="">No streams available for this dub</option>';
