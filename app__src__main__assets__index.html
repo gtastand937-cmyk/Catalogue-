@@ -1048,6 +1048,9 @@ try{
   PROV_4K=localStorage.getItem("prov_4k")!=="0";
   SB_COOKIE=localStorage.getItem("sb_cookie")||"";
 }catch(e){}
+// MovieBox, MovieBox Web, ShowBox and 4KHDHub now come from the Vega manifest providers.
+// The old built-in scrapers for these four stay off.
+PROV_MOBILE=PROV_WEB=PROV_SHOWBOX=PROV_4K=false;
 const EXPLICIT_GENRE=/\b(erotic|erotica|adult|sexploitation|softcore|hentai|ecchi|nudity|porn)\b/i;
 const genreText=r=>[r.genre,r.genres,r.tags].flat().filter(v=>v!=null).map(String).join(",");
 let TMDB="",PIN="";try{TMDB=localStorage.getItem("tmdb1")||"";PIN=localStorage.getItem("pin1")||""}catch(e){}
@@ -2155,10 +2158,10 @@ async function resolveOneTitle(qTitle,year){
   const vegaP=resolveVegaProviders(qTitle,year).catch(()=>[]);
   const [castleVers,webVers,mobVers,sbVers,hkVers]=await Promise.all([
     PROV_CASTLE?resolveCastleProvider(qTitle,year):Promise.resolve([]),
-    PROV_WEB?resolveWebProvider(qTitle,year):Promise.resolve([]),
-    PROV_MOBILE?resolveMobileBffProvider(qTitle,year):Promise.resolve([]),
-    PROV_SHOWBOX?resolveShowboxProvider(qTitle,year):Promise.resolve([]),
-    PROV_4K?resolve4kHdHubProvider(qTitle,year):Promise.resolve([])
+    Promise.resolve([]), // MovieBox Web: provided by the Vega "movieBoxWeb" module
+    Promise.resolve([]), // MovieBox: provided by the Vega "movieBox" module
+    Promise.resolve([]), // ShowBox: provided by the Vega "showbox" module
+    Promise.resolve([])  // 4KHDHub: provided by the Vega "4khdhub" module
   ]);
   const builtin=[...castleVers,...webVers,...mobVers,...sbVers,...hkVers];
   let vegaVers=[];
@@ -3747,6 +3750,8 @@ vegaRender();
     VEGA_INSTALLED.forEach(p=>{if(p.installed&&p.enabled===undefined)p.enabled=true});
     // One-time: enable every installed provider, including ones the manifest had marked disabled.
     if(!localStorage.getItem("vega_enable_all_v2")){VEGA_INSTALLED.forEach(p=>{if(p.installed)p.enabled=true});localStorage.setItem("vega_enable_all_v2","1")}
+    // One-time: these four manifest providers replace the old built-in scrapers, so make sure they are on.
+    try{if(!localStorage.getItem("vega_core4_v1")){VEGA_INSTALLED.forEach(p=>{if(p.installed&&["movieBox","movieBoxWeb","showbox","4khdhub"].includes(p.value))p.enabled=true});localStorage.setItem("vega_core4_v1","1")}}catch(_){}
     vegaSave();vegaRender();
     const ready=VEGA_INSTALLED.filter(p=>p.installed).length;
     const outdated=VEGA_INSTALLED.filter(p=>p.installed&&p.availableVersion&&String(p.availableVersion)!==String(p.version)).length;
