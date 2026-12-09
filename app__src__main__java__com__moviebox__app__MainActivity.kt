@@ -19,6 +19,10 @@ import kotlin.concurrent.thread
 const val UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
 class MainActivity : AppCompatActivity() {
+    companion object {
+        @Volatile var instance: MainActivity? = null
+    }
+
     private lateinit var web: WebView
     private val playerLauncher = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val p = r.data?.getStringExtra("trailerOf")
@@ -30,6 +34,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        instance = this
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
         ) {
@@ -52,6 +57,17 @@ class MainActivity : AppCompatActivity() {
                 if (web.canGoBack()) web.goBack() else finish()
             }
         })
+    }
+
+    override fun onDestroy() {
+        if (instance === this) instance = null
+        super.onDestroy()
+    }
+
+    // Called by PlayerActivity: ask the page's provider engine for the streams of another provider
+    // version so the player can switch without closing. The page answers via Bridge.deliverPlayerSwitch.
+    fun requestPlayerSwitch(token: Int, verIdx: Int, se: Int, ep: Int) {
+        runOnUiThread { web.evaluateJavascript("window.__playerSwitch($token,$verIdx,$se,$ep)", null) }
     }
 
     // Reads at most `cap` bytes of a response. Provider pages/JSON are small; without this cap a
@@ -289,59 +305,27 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun startDownload(
-            id: String,
-            url: String,
-            title: String,
-            folderName: String,
-            ext: String,
-            base: String,
-            subUrl: String,
-            subLang: String,
-            poster: String,
-            quality: Int,
-            dub: String,
-            headersJson: String
+            id: String, url: String, title: String, folderName: String, ext: String, base: String,
+            subUrl: String, subLang: String, poster: String, quality: Int, dub: String, headersJson: String
         ) {
-            dlEnsureLoaded()
-            val safeFolder = folderName.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "Movie" }.take(50)
-            val safeName = title.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "video" }.take(60)
-            val safeExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "mp4" }
-            val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "UHD Stream/$safeFolder")
-            val dir = try {
-                pubDir.mkdirs()
-                val probe = java.io.File(pubDir, ".probe")
-                probe.createNewFile()
-                probe.delete()
-                pubDir
-            } catch (_: Exception) {
-                java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "UHD Stream/$safeFolder").apply { mkdirs() }
-            }
-            val outFile = java.io.File(dir, "$safeName.$safeExt")
+            dlStart(id, url, title, folderName, ext, base, subUrl, subLang, poster, quality, dub, headersJson, "", "")
+        }
 
-            val task = DlTask(
-                id = id,
-                url = url,
-                title = title,
-                folder = safeFolder,
-                ext = safeExt,
-                base = base,
-                subUrl = subUrl,
-                subLang = subLang,
-                poster = poster,
-                quality = quality,
-                dub = dub,
-                headers = headersJson,
-                filePath = outFile.absolutePath,
-                bytesDone = if (outFile.exists()) outFile.length() else 0L,
-                totalBytes = -1L,
-                speedBps = 0L,
-                status = "queued",
-                date = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).format(java.util.Date())
-            )
-            dlPaused.remove(id)
-            dlTasks[id] = task
-            dlSaveAll()
-            dlPumpQueue()
+        // Same as startDownload plus the provider name and the stream's original file name,
+        // which the download manager shows.
+        @JavascriptInterface
+        fun startDownload2(
+            id: String, url: String, title: String, folderName: String, ext: String, base: String,
+            subUrl: String, subLang: String, poster: String, quality: Int, dub: String, headersJson: String,
+            provider: String, srcFile: String
+        ) {
+            dlStart(id, url, title, folderName, ext, base, subUrl, subLang, poster, quality, dub, headersJson, provider, srcFile)
+        }
+
+        // Result of window.__playerSwitch(): JSON {ok, dub, sources[], subs[]} or {ok:false, error}
+        @JavascriptInterface
+        fun deliverPlayerSwitch(token: Int, json: String) {
+            PlayerActivity.current?.onSwitchResult(token, json)
         }
 
         @JavascriptInterface
@@ -364,6 +348,7 @@ class MainActivity : AppCompatActivity() {
             dlTasks[id]?.let {
                 if (it.status != "completed") {
                     it.status = "queued"
+                    it.error = ""
                     dlSaveAll()
                     dlPumpQueue()
                 }
@@ -420,6 +405,55 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun dlStart(
+        id: String, url: String, title: String, folderName: String, ext: String, base: String,
+        subUrl: String, subLang: String, poster: String, quality: Int, dub: String, headersJson: String,
+        provider: String, srcFile: String
+    ) {
+        dlEnsureLoaded()
+        val safeFolder = folderName.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "Movie" }.take(50)
+        val safeName = title.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "video" }.take(60)
+        val safeExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "mp4" }
+        val pubDir = java.io.File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "UHD Stream/$safeFolder")
+        val dir = try {
+            pubDir.mkdirs()
+            val probe = java.io.File(pubDir, ".probe")
+            probe.createNewFile()
+            probe.delete()
+            pubDir
+        } catch (_: Exception) {
+            java.io.File(getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS), "UHD Stream/$safeFolder").apply { mkdirs() }
+        }
+        val outFile = java.io.File(dir, "$safeName.$safeExt")
+
+        val task = DlTask(
+            id = id,
+            url = url,
+            title = title,
+            folder = safeFolder,
+            ext = safeExt,
+            base = base,
+            subUrl = subUrl,
+            subLang = subLang,
+            poster = poster,
+            quality = quality,
+            dub = dub,
+            provider = provider,
+            srcFile = srcFile,
+            headers = headersJson,
+            filePath = outFile.absolutePath,
+            bytesDone = if (outFile.exists()) outFile.length() else 0L,
+            totalBytes = -1L,
+            speedBps = 0L,
+            status = "queued",
+            date = java.text.SimpleDateFormat("dd/MM/yyyy", java.util.Locale.US).format(java.util.Date())
+        )
+        dlPaused.remove(id)
+        dlTasks[id] = task
+        dlSaveAll()
+        dlPumpQueue()
+    }
+
     private data class DlTask(
         val id: String,
         val url: String,
@@ -439,7 +473,10 @@ class MainActivity : AppCompatActivity() {
         var speedBps: Long,
         var status: String,
         val date: String,
-        val createdAt: Long = System.currentTimeMillis()
+        val createdAt: Long = System.currentTimeMillis(),
+        val provider: String = "",     // provider display name, shown in the download manager
+        val srcFile: String = "",      // original file name reported by the provider
+        var error: String = ""   // last failure reason (or a non-fatal warning once completed)
     ) {
         fun toJson(): JSONObject = JSONObject().apply {
             put("id", id); put("url", url); put("title", title); put("folder", folder)
@@ -447,6 +484,7 @@ class MainActivity : AppCompatActivity() {
             put("poster", poster); put("quality", quality); put("dub", dub); put("headers", headers); put("filePath", filePath)
             put("bytesDone", bytesDone); put("totalBytes", totalBytes); put("speedBps", speedBps)
             put("status", status); put("date", date); put("createdAt", createdAt)
+            put("provider", provider); put("srcFile", srcFile); put("error", error)
         }
     }
 
@@ -479,9 +517,12 @@ class MainActivity : AppCompatActivity() {
                     bytesDone = o.optLong("bytesDone", 0L),
                     totalBytes = o.optLong("totalBytes", -1L),
                     speedBps = 0L,
-                    status = if (o.optString("status") == "completed") "completed" else "paused",
+                    status = when (o.optString("status")) { "completed" -> "completed"; "error" -> "error"; else -> "paused" },
                     date = o.optString("date", ""),
-                    createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                    provider = o.optString("provider", ""),
+                    srcFile = o.optString("srcFile", ""),
+                    error = o.optString("error", "")
                 )
                 dlTasks[t.id] = t
             }
@@ -539,6 +580,7 @@ class MainActivity : AppCompatActivity() {
             for (t in queued) {
                 if (active >= maxC) break
                 t.status = "downloading"
+                t.error = ""
                 dlPaused.remove(t.id)
                 active++
                 dlSaveAll()
@@ -607,7 +649,7 @@ class MainActivity : AppCompatActivity() {
             val infoText = when (task.status) {
                 "completed" -> "Completed • Download/UHD Stream/${task.folder}"
                 "paused" -> "Paused ($pct%) • $doneStr / $totalStr"
-                "error" -> "Download failed"
+                "error" -> if (task.error.isNotEmpty()) "Failed: ${task.error}" else "Download failed"
                 else -> buildString {
                     append(if (task.totalBytes > 0L) "$pct% • " else "")
                     append("$doneStr / $totalStr")
@@ -652,6 +694,39 @@ class MainActivity : AppCompatActivity() {
         } catch (_: Exception) {}
     }
 
+    private class DlException(val reason: String) : java.io.IOException(reason)
+
+    private fun httpReason(code: Int): String = when (code) {
+        400 -> "HTTP 400: Bad request. The download link is invalid."
+        401 -> "HTTP 401: Authorization required. The provider rejected the request."
+        403 -> "HTTP 403: Access denied. The stream URL may have expired or the server blocked the request."
+        404 -> "HTTP 404: File not found. The link is dead or has been removed."
+        410 -> "HTTP 410: This stream URL has expired."
+        429 -> "HTTP 429: Too many requests. The server is rate limiting, try again later."
+        in 500..599 -> "HTTP $code: Server unavailable. The provider's server has a problem, try again later."
+        else -> "HTTP $code: Unexpected response from the download server."
+    }
+
+    // Turn an exception into the real, human-readable reason the download failed
+    private fun describeDlError(e: Throwable): String {
+        if (e is DlException) return e.reason
+        val msg = e.message.orEmpty()
+        return when {
+            e is java.net.SocketTimeoutException -> "Network timeout: the server stopped responding."
+            e is java.net.UnknownHostException -> "Server not found. Check your internet connection; the link's host may no longer exist."
+            e is java.net.ConnectException -> "Server unavailable: couldn't connect to the download server."
+            e is javax.net.ssl.SSLException -> "Secure connection failed: ${msg.take(90)}"
+            e is java.net.MalformedURLException || e is IllegalArgumentException -> "Invalid or expired stream URL."
+            msg.contains("ENOSPC", true) || msg.contains("No space left", true) -> "Storage full: not enough free space on this device."
+            e is SecurityException || msg.contains("EACCES", true) || msg.contains("EPERM", true) || msg.contains("Permission denied", true) ->
+                "Storage permission denied: the app can't write to the download folder."
+            e is java.io.FileNotFoundException -> "Couldn't create the file on storage (permission or folder problem): ${msg.take(80)}"
+            e is java.net.SocketException -> "Connection lost: ${msg.take(90).ifEmpty { "the network dropped" }}. Tap Retry to resume."
+            e is java.io.IOException -> msg.take(140).ifEmpty { "Network or storage error." }
+            else -> (e.javaClass.simpleName + ": " + msg).take(140)
+        }
+    }
+
     private fun dlRunTask(task: DlTask) {
         thread {
             try {
@@ -681,11 +756,11 @@ class MainActivity : AppCompatActivity() {
                     dlSaveAll()
                     return@thread
                 }
-                if (code !in 200..299) throw java.io.IOException("HTTP $code from download server")
+                if (code !in 200..299) throw DlException(httpReason(code))
                 // A web page or error page is not a video: fail instead of saving it as the movie
                 val ctype = (c.contentType ?: "").lowercase()
                 if (ctype.startsWith("text/") || ctype.contains("html") || ctype.contains("json")) {
-                    throw java.io.IOException("Link returned a web page ($ctype), not a video file")
+                    throw DlException("Unsupported download response: the link returned a web page ($ctype) instead of a video file. The stream URL may be invalid or expired.")
                 }
                 val append = (code == 206 && existing > 0L)
                 if (!append) {
@@ -732,10 +807,10 @@ class MainActivity : AppCompatActivity() {
                 // Real movies are far bigger than this; anything smaller is an error page or a cut-off transfer
                 if (task.bytesDone < 1_000_000L) {
                     outFile.delete()
-                    throw java.io.IOException("Download too small (${task.bytesDone} bytes), not a video")
+                    throw DlException("Unsupported download response: only ${task.bytesDone} bytes were received, which is not a video file.")
                 }
                 if (task.totalBytes > 0L && task.bytesDone < task.totalBytes) {
-                    throw java.io.IOException("Download incomplete (${task.bytesDone} of ${task.totalBytes} bytes)")
+                    throw DlException("Connection closed early (${fmtNotifBytes(task.bytesDone)} of ${fmtNotifBytes(task.totalBytes)}). Tap Retry to resume.")
                 }
                 task.speedBps = 0L
                 task.status = "completed"
@@ -747,6 +822,9 @@ class MainActivity : AppCompatActivity() {
                 val vidMime = when (task.ext) {
                     "mkv" -> "video/x-matroska"
                     "ts" -> "video/mp2t"
+                    "webm" -> "video/webm"
+                    "avi" -> "video/x-msvideo"
+                    "mov" -> "video/quicktime"
                     else -> "video/mp4"
                 }
                 val pubPath = publishToPublicDownloads(outFile, task.folder, vidMime)
@@ -763,19 +841,27 @@ class MainActivity : AppCompatActivity() {
                             connectTimeout = 10000
                             readTimeout = 15000
                             setRequestProperty("User-Agent", UA)
-                            setRequestProperty("Referer", "${task.base}/")
+                            if (task.base.isNotEmpty()) setRequestProperty("Referer", "${task.base}/")
                         }
+                        if (sc.responseCode !in 200..299) throw DlException(httpReason(sc.responseCode))
                         sc.inputStream.use { sin -> subFile.outputStream().use { sout -> sin.copyTo(sout) } }
                         publishToPublicDownloads(subFile, task.folder, if (subExt == "vtt") "text/vtt" else "application/x-subrip")
-                    } catch (_: Exception) {}
+                    } catch (e: Exception) {
+                        // The video itself is fine; tell the user the subtitle is missing and why
+                        task.error = "Video saved, but the subtitle (${task.subLang}) couldn't be downloaded: ${describeDlError(e)}"
+                        dlSaveAll()
+                    }
                 }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                android.util.Log.e("UHD", "download failed: ${task.title}", e)
                 if (!dlPaused.contains(task.id)) {
                     task.status = "error"
+                    task.error = describeDlError(e)
                     task.speedBps = 0L
                     dlSaveAll()
                     updateDlNotification(task)
-                    syncForegroundService()
+                    // free the slot so queued downloads still start (this also syncs the service)
+                    dlPumpQueue()
                 }
             }
         }

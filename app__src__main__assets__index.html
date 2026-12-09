@@ -617,18 +617,6 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 .nb.on{color:var(--ac2);background:rgba(198,161,91,.12)}
 .page-panel{max-width:760px;margin:0 auto;padding:18px 16px 32px}
 .page-panel h2{margin:0 0 14px;font-size:22px;color:var(--ac2)}
-.dl-card{
-  display:flex;align-items:center;gap:12px;padding:10px 12px;margin-bottom:10px;
-  background:var(--surface);border:1px solid var(--line);border-radius:14px;
-}
-.dl-card img{width:46px;height:68px;object-fit:cover;border-radius:8px;background:#1a1710;flex:none}
-.dl-info{flex:1;min-width:0}
-.dl-info b{display:block;font-size:14px;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.dl-info small{display:block;color:var(--mu);font-size:12px;margin-top:3px}
-.dl-acts{display:flex;gap:6px}
-.dl-acts button{background:#211b10;border:1px solid var(--line);color:var(--ac2);border-radius:10px;padding:7px 10px;font-size:12px;font-weight:700}
-.dl-pbar{height:5px;border-radius:999px;background:rgba(255,255,255,.12);margin:6px 0 4px;overflow:hidden}
-.dl-pbar i{display:block;height:100%;background:var(--gold-grad);border-radius:999px;transition:width .3s}
 #setPanel .set-group{margin-bottom:18px}
 #setPanel .set-title{
   font-size:11px;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;
@@ -693,27 +681,6 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 
 @media(min-width:520px){.provider-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
-#dlModal{
-  position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.78);backdrop-filter:blur(10px);
-  display:none;align-items:center;justify-content:center;padding:18px;
-}
-#dlModal.open{display:flex}
-#dlModal .dlbox{
-  width:100%;max-width:420px;border-radius:20px;padding:20px;
-  background:linear-gradient(155deg,#211c12,#11100d);
-  border:1px solid rgba(214,176,92,.32);box-shadow:0 24px 60px rgba(0,0,0,.6);
-}
-#dlModal h3{margin:0 0 14px;font-size:18px;color:var(--ac2)}
-#dlModal label{display:block;font-size:12px;color:var(--mu);font-weight:700;margin:10px 0 5px}
-#dlModal select{
-  width:100%;padding:11px 12px;border-radius:11px;border:1px solid var(--line);
-  background:#0b0a07;color:#f5ead2;font-size:13px;outline:0;
-}
-#dlModal .dlbtns{display:flex;gap:10px;margin-top:18px}
-#dlModal .dlbtns button{flex:1;padding:12px;border-radius:12px;font-size:13.5px;font-weight:800}
-#dlCancel{background:#211b10;border:1px solid var(--line);color:var(--tx)}
-#dlGo{background:var(--gold-grad);border:0;color:#17120a}
-
 /* Vega-compatible external provider manager */
 .vega-input{width:100%;background:#0b0a08;color:var(--tx);border:1px solid var(--line);border-radius:11px;padding:12px;font-size:13px;outline:none}
 .vega-action{border:1px solid #80652b;background:linear-gradient(135deg,#33270e,#17130b);color:#f1d58a;border-radius:10px;padding:10px 13px;font-weight:700;font-size:12px}
@@ -773,6 +740,111 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 .provider-empty>span{font-size:24px}.provider-empty b{font-size:12px;color:#f1e2c2}.provider-empty small{font-size:10px;color:#9f9279}
 .provider-cookie{margin-top:12px;padding:11px;border-radius:13px}
 @media(max-width:390px){.provider-section .provider-panel{padding:11px}.provider-toolbar-actions{grid-template-columns:1fr 1fr}.provider-toolbar-actions #vegaInstallAll{grid-column:1/-1}.provider-section .vega-provider{gap:8px;padding:9px}.provider-section .vega-icon{width:34px;height:34px}.provider-section .vega-action,.provider-section .vega-switch{min-width:44px;padding:7px 6px}}
+#hdr[hidden]{display:none}
+/* ===== Premium black & gold download sheet + download manager ===== */
+:root{--gold:#d4af37;--gold-hi:#f0d69a;--gold-dim:rgba(212,175,55,.34);--ink:#070706;--ink2:#100e0a;--ink3:#17140e;--ok:#8fd19e;--bad:#ff9b8f}
+@keyframes dlUp{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+@keyframes dlShimmer{0%{background-position:-240px 0}100%{background-position:240px 0}}
+@keyframes dlSpin{to{transform:rotate(360deg)}}
+@keyframes dlIndet{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
+#dlModal{position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.86);backdrop-filter:blur(8px);display:none}
+#dlModal.open{display:block}
+#dlModal .dls{display:flex;flex-direction:column;width:100%;height:100%;max-width:640px;margin:0 auto;background:var(--ink);animation:dlUp .28s ease-out;
+  padding-top:env(safe-area-inset-top,0px)}
+@media(min-width:700px){#dlModal .dls{height:min(92vh,860px);margin-top:4vh;border-radius:22px;border:1px solid var(--gold-dim);box-shadow:0 30px 80px rgba(0,0,0,.7);overflow:hidden}}
+.dls-head{display:flex;align-items:center;gap:12px;padding:14px 16px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#14110b,var(--ink))}
+.dls-back{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--gold-dim);background:var(--ink2);color:var(--gold-hi);font-size:24px;line-height:1;display:grid;place-items:center}
+.dls-ht{min-width:0}
+.dls-ht small{display:block;font-size:10.5px;letter-spacing:.16em;color:var(--gold);font-weight:800}
+.dls-ht h3{margin:2px 0 0;font-size:17px;line-height:1.25;color:#fff;font-weight:800;word-break:break-word}
+.dls-ht p{margin:2px 0 0;font-size:12px;color:var(--mu)}
+.dls-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 16px 18px;-webkit-overflow-scrolling:touch}
+.dls-scroll section{margin-top:18px}
+.dls-sh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:9px}
+.dls-sh h4{margin:0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-hi);font-weight:800}
+.dls-sh span{font-size:11.5px;color:var(--mu)}
+.dls-filter{width:100%;box-sizing:border-box;margin-bottom:9px;padding:11px 13px;border-radius:12px;border:1px solid var(--gold-dim);background:var(--ink2);color:#fff;font-size:13px;outline:0}
+.dls-filter:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,175,55,.14)}
+.dls-list{display:grid;gap:9px}
+.dls-list.scrolly{max-height:min(44vh,360px);overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
+.dls-card{display:block;width:100%;text-align:left;font:inherit;color:#fff;padding:12px 13px;border-radius:15px;background:var(--ink3);border:1px solid rgba(255,255,255,.12);transition:border-color .15s,background .15s,transform .1s}
+.dls-card:active{transform:scale(.99)}
+.dls-card.sel{border:1.5px solid var(--gold);background:linear-gradient(145deg,rgba(212,175,55,.16),rgba(212,175,55,.05));box-shadow:0 0 0 3px rgba(212,175,55,.10)}
+.dls-card[disabled]{opacity:.55}
+.dls-row{display:flex;align-items:flex-start;gap:11px}
+.dls-rad{flex:none;width:19px;height:19px;border-radius:50%;border:2px solid rgba(255,255,255,.35);margin-top:2px;position:relative}
+.dls-card.sel .dls-rad{border-color:var(--gold)}
+.dls-card.sel .dls-rad::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--gold)}
+.dls-main{flex:1;min-width:0}
+.dls-name{font-size:14px;font-weight:700;line-height:1.35;word-break:break-word;color:#fff}
+.dls-card.sel .dls-name{color:var(--gold-hi)}
+.dls-sub{font-size:12px;color:var(--mu);margin-top:3px;line-height:1.4;word-break:break-word}
+.dls-pill{flex:none;align-self:flex-start;font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.18);color:#c9c2b2;white-space:nowrap}
+.dls-pill.ok{color:var(--ok);border-color:rgba(143,209,158,.4)}
+.dls-pill.bad{color:var(--bad);border-color:rgba(255,155,143,.4)}
+.dls-pill.wait{color:var(--gold-hi);border-color:var(--gold-dim)}
+.dls-badges{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 0 30px}
+.dls-b{font-size:11px;font-weight:700;padding:3px 9px;border-radius:8px;background:rgba(255,255,255,.07);color:#ddd6c6;border:1px solid rgba(255,255,255,.1)}
+.dls-b.g{background:rgba(212,175,55,.14);color:var(--gold-hi);border-color:var(--gold-dim)}
+.dls-meta{margin:7px 0 0 30px;font-size:11.5px;color:var(--mu);line-height:1.5;word-break:break-word}
+.dls-meta b{color:#cfc7b4;font-weight:700}
+.dls-av{margin:7px 0 0 30px;font-size:11.5px;font-weight:700}
+.dls-av.ok{color:var(--ok)}.dls-av.bad{color:var(--bad)}
+.dls-note{padding:12px 14px;border-radius:13px;border:1px dashed rgba(255,255,255,.2);color:var(--mu);font-size:12.5px;line-height:1.5}
+.dls-note.err{border-color:rgba(255,155,143,.5);color:var(--bad)}
+.dls-note button{margin-top:9px;display:block;padding:9px 14px;border-radius:10px;border:1px solid var(--gold);background:transparent;color:var(--gold-hi);font-weight:800;font-size:12.5px}
+.dls-skel{height:74px;border-radius:15px;border:1px solid rgba(255,255,255,.06);background:linear-gradient(90deg,#14110b 0,#211c10 50%,#14110b 100%);background-size:480px 100%;animation:dlShimmer 1.2s linear infinite}
+.dls-spin{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid rgba(212,175,55,.3);border-top-color:var(--gold);animation:dlSpin .8s linear infinite;vertical-align:-2px;margin-right:6px}
+.dls-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
+.dls-seg button{padding:11px 8px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:var(--ink3);color:#e9e2d0;font-weight:700;font-size:13px}
+.dls-seg button.sel{border:1.5px solid var(--gold);color:var(--gold-hi);background:rgba(212,175,55,.12)}
+.dls-foot{border-top:1px solid var(--gold-dim);background:linear-gradient(0deg,#0d0b07,#12100a);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.dls-sum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-bottom:12px}
+.dls-sum div{min-width:0}
+.dls-sum small{display:block;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#8d8575;font-weight:800}
+.dls-sum span{display:block;font-size:12.5px;color:#fff;font-weight:600;word-break:break-word;line-height:1.3}
+.dls-sum .wide{grid-column:1/-1}
+.dls-sum span.mu{color:var(--mu);font-weight:500}
+#dlModal .dlbtns{display:grid;grid-template-columns:1fr 1.7fr;gap:10px;margin-top:0}
+#dlModal .dlbtns button{padding:14px 10px;border-radius:14px;font-size:14px;font-weight:800}
+#dlCancel{background:transparent;border:1px solid rgba(255,255,255,.28);color:#e9e2d0}
+#dlGo{background:var(--gold-grad);border:0;color:#17120a;box-shadow:0 8px 22px rgba(212,175,55,.25)}
+#dlGo[disabled]{opacity:.38;box-shadow:none}
+.uhd-toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:88vw;background:#0d0b07;color:var(--gold-hi);border:1px solid var(--gold);padding:11px 18px;border-radius:14px;z-index:99999;font:600 13.5px/1.4 system-ui;text-align:center;animation:dlUp .2s ease-out}
+.uhd-toast.err{color:var(--bad);border-color:rgba(255,155,143,.6)}
+#uhdConfirm{position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.8);display:grid;place-items:center;padding:24px}
+#uhdConfirm .cbox{width:100%;max-width:340px;background:var(--ink);border:1px solid var(--gold-dim);border-radius:18px;padding:20px;animation:dlUp .2s ease-out}
+#uhdConfirm p{margin:0 0 16px;color:#fff;font-size:14.5px;line-height:1.5}
+#uhdConfirm .cb{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#uhdConfirm button{padding:12px;border-radius:12px;font-weight:800;font-size:13.5px;border:1px solid rgba(255,255,255,.28);background:transparent;color:#e9e2d0}
+#uhdConfirm button.go{background:var(--gold-grad);border:0;color:#17120a}
+
+/* Download manager */
+.dl-card{display:flex;gap:12px;padding:12px;margin-bottom:12px;background:var(--ink3);border:1px solid var(--gold-dim);border-radius:16px}
+.dl-card.err{border-color:rgba(255,155,143,.55)}
+.dl-ph{width:54px;height:80px;border-radius:9px;flex:none;display:grid;place-items:center;background:#17140e;border:1px solid var(--gold-dim);color:var(--gold);font-size:22px}
+.dl-card img{width:54px;height:80px;object-fit:cover;border-radius:9px;background:#1a1710;flex:none}
+.dl-info{flex:1;min-width:0}
+.dl-info b{display:block;font-size:14.5px;color:#fff;line-height:1.3;word-break:break-word}
+.dl-file{font-size:11.5px;color:var(--mu);margin-top:3px;line-height:1.4;word-break:break-all}
+.dl-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:7px}
+.dl-tags span{font-size:10.5px;font-weight:700;padding:2px 8px;border-radius:7px;background:rgba(255,255,255,.07);color:#d8d0bd}
+.dl-tags span.g{background:rgba(212,175,55,.15);color:var(--gold-hi)}
+.dl-tags span.ok{color:var(--ok)}.dl-tags span.bad{color:var(--bad)}
+.dl-pbar{position:relative;height:6px;border-radius:999px;background:rgba(255,255,255,.12);margin:10px 0 6px;overflow:hidden}
+.dl-pbar i{display:block;height:100%;background:var(--gold-grad);border-radius:999px;transition:width .3s}
+.dl-pbar.indet i{position:absolute;width:30%;animation:dlIndet 1.3s ease-in-out infinite}
+.dl-pbar.paused i{filter:grayscale(.8) brightness(.8)}
+.dl-stat{display:flex;justify-content:space-between;gap:8px;font-size:11.5px;color:var(--mu);flex-wrap:wrap}
+.dl-stat b{color:#fff;font-weight:700;display:inline}
+.dl-err{margin-top:8px;padding:8px 10px;border-radius:10px;background:rgba(255,155,143,.09);border:1px solid rgba(255,155,143,.35);color:var(--bad);font-size:12px;line-height:1.45}
+.dl-err.warn{background:rgba(212,175,55,.08);border-color:var(--gold-dim);color:var(--gold-hi)}
+.dl-acts{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.dl-acts button{background:transparent;border:1px solid var(--gold-dim);color:var(--gold-hi);border-radius:10px;padding:8px 12px;font-size:12px;font-weight:800}
+.dl-acts button.pri{background:var(--gold-grad);border:0;color:#17120a}
+.dl-acts button.dng{border-color:rgba(255,255,255,.22);color:#cfc7b4}
+@media(prefers-reduced-motion:reduce){#dlModal .dls,.dls-skel,.dls-spin,.dl-pbar.indet i,.uhd-toast{animation:none}}
+
 </style>
 </head>
 <body>
@@ -907,31 +979,41 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 
 
 
-<div id="dlModal">
-  <div class="dlbox">
-    <h3>Download Options</h3>
-    <div id="dlScopeWrap" hidden>
-      <label for="dlScope">Download</label>
-      <select id="dlScope">
-        <option value="ep">Current Episode</option>
-        <option value="season">Whole Season</option>
-      </select>
+<div id="dlModal" role="dialog" aria-modal="true" aria-label="Download options">
+  <div class="dls">
+    <div class="dls-head">
+      <button id="dlCancelX" class="dls-back" aria-label="Close download options">‹</button>
+      <div class="dls-ht"><small>DOWNLOAD</small><h3 id="dlTitle">Download options</h3><p id="dlSub2"></p></div>
     </div>
-    <label for="dlDub">Dub / Language</label>
-    <select id="dlDub"></select>
-    <label for="dlQual">Quality &amp; Stream</label>
-    <select id="dlQual"></select>
-    <label for="dlFmt">File Format</label>
-    <select id="dlFmt">
-      <option value="mp4">MP4 (.mp4)</option>
-      <option value="mkv">MKV (.mkv)</option>
-      <option value="ts">TS (.ts)</option>
-    </select>
-    <label for="dlSub">Subtitle</label>
-    <select id="dlSub"></select>
-    <div class="dlbtns">
-      <button id="dlCancel">Cancel</button>
-      <button id="dlGo">Download</button>
+    <div class="dls-scroll" id="dlScroll">
+      <section id="dlScopeWrap" hidden>
+        <div class="dls-sh"><h4>What to download</h4></div>
+        <div id="dlScope" class="dls-seg"></div>
+      </section>
+      <section>
+        <div class="dls-sh"><h4>1 · Provider &amp; language</h4><span id="dlProvCount"></span></div>
+        <input id="dlProvFilter" class="dls-filter" type="search" placeholder="Filter providers or languages" hidden>
+        <div id="dlProv" class="dls-list"></div>
+      </section>
+      <section>
+        <div class="dls-sh"><h4>2 · Quality &amp; stream</h4><span id="dlStreamCount"></span></div>
+        <div id="dlStreams" class="dls-list"></div>
+      </section>
+      <section>
+        <div class="dls-sh"><h4>3 · File format</h4></div>
+        <div id="dlFmtBox"></div>
+      </section>
+      <section>
+        <div class="dls-sh"><h4>4 · Subtitles</h4><span id="dlSubCount"></span></div>
+        <div id="dlSubs" class="dls-list"></div>
+      </section>
+    </div>
+    <div class="dls-foot">
+      <div id="dlSummary" class="dls-sum"></div>
+      <div class="dlbtns">
+        <button id="dlCancel">Cancel</button>
+        <button id="dlGo" disabled>Download</button>
+      </div>
     </div>
   </div>
 </div>
@@ -2350,6 +2432,31 @@ async function requestPlay(v,withEpisode,se,ep,isDl){
 let LASTPLAY={};
 window.__switchDub=(i,pos)=>{D.v=i;window.__resumeAt=pos||0;play(LASTPLAY.se,LASTPLAY.ep)};
 
+// In-player provider / dub switch: the native player asks for the streams of another provider version
+// and keeps playing meanwhile. Answers through Android.deliverPlayerSwitch(token, json).
+window.__playerSwitch=async(token,idx,se,ep)=>{
+  const send=o=>{try{Android.deliverPlayerSwitch(token,JSON.stringify(o))}catch(e){}};
+  try{
+    const v=D&&D.vers&&D.vers[idx];
+    if(!v){send({ok:false,error:"that provider is no longer in the list"});return}
+    const withT=pr=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error("the provider didn't answer within 30 seconds")),30000))]);
+    se=se||0;ep=ep||0;
+    let r=await withT(requestPlay(v,true,se,ep));
+    if(!good(r)&&v.fallbackSubjectId)r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,se,ep));
+    if(!good(r)&&v.provider!=="vega")r=await withT(requestPlay(v,false,se,ep));
+    if(!good(r)){
+      send({ok:false,error:r&&r.data&&r.data.limited?"the provider is rate-limiting right now":(v.provider==="vega"&&LAST_VEGA_ERR?LAST_VEGA_ERR:"the provider returned no streams for this title")});
+      return;
+    }
+    PB=v;D.v=idx;
+    const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(b.q-a.q)||((a.t==="mpd")-(b.t==="mpd")));
+    let subs=[];
+    if(v.provider==="vega"){list.forEach(x=>(x.subs||[]).forEach(u=>{if(!subs.some(z=>z.url===u.url))subs.push(u)}))}
+    else{try{const caps=await withT(getCaps(list[0]));subs=(caps||[]).map(c=>({url:c.url,lang:c.lan||"und",label:c.lanName||c.lan||"Subtitle"}))}catch(e){}}
+    send({ok:true,dub:idx,sources:list.map(x=>({url:x.url,type:x.t,q:x.q,headers:x.headers||{},...nativeSrcMeta(x)})),subs});
+  }catch(e){send({ok:false,error:String(e&&e.message||e).slice(0,160)})}
+};
+
 async function play(se,ep){
   if(D.unreleased){
     alert(`"${D.title}" has not been released yet (${D.unreleased}).`);
@@ -2537,7 +2644,7 @@ function stopPl(){
 $("#pc").onclick=()=>history.back();
 $("#ytc").onclick=()=>history.back();
 $("#back").onclick=()=>history.back();
-onpopstate=()=>{if($("#pl").classList.contains("open"))stopPl();else $("#det").classList.remove("open")};
+onpopstate=()=>{if(DL_SKIP){DL_SKIP=false;return}if($("#dlModal").classList.contains("open")){dlClose(true);return}if($("#pl").classList.contains("open"))stopPl();else $("#det").classList.remove("open")};
 
 const FS_P={};let FS_ID=0;
 window.__fsize=(id,sz)=>{const cb=FS_P[id];delete FS_P[id];if(cb)cb(sz)};
@@ -2564,43 +2671,85 @@ function fmtSpeed(bps){
   return Math.round(bps/1024)+" KB/s";
 }
 
+// ===================================================================
+//  Premium download sheet (black & gold) + download manager
+//  Uses the existing provider engine untouched: requestPlay(), getCaps(),
+//  resolveProviderForTitle(), sources(), qual(), stype(), good().
+// ===================================================================
+function uhdToast(msg,isErr,ms){
+  const t=document.createElement("div");t.className="uhd-toast"+(isErr?" err":"");t.textContent=msg;
+  document.body.appendChild(t);setTimeout(()=>t.remove(),ms||3200);return t;
+}
+function uhdConfirm(msg,okLabel){
+  return new Promise(res=>{
+    const w=document.createElement("div");w.id="uhdConfirm";
+    w.innerHTML=`<div class="cbox" role="alertdialog" aria-modal="true"><p>${esc(msg)}</p><div class="cb"><button data-k="0">Keep</button><button class="go" data-k="1">${esc(okLabel||"Confirm")}</button></div></div>`;
+    w.onclick=e=>{const b=e.target.closest("button");if(b||e.target===w){w.remove();res(!!b&&b.dataset.k==="1")}};
+    document.body.appendChild(w);
+  });
+}
+
+// ---------- download manager ----------
+const dlBase=p=>{let s=String(p||"");try{s=decodeURIComponent(s)}catch(e){}return s.split(/[\\/]/).filter(Boolean).pop()||""};
+const dlEta=s=>{if(!isFinite(s)||s<=0)return "";if(s>=3600)return Math.floor(s/3600)+"h "+Math.round((s%3600)/60)+"m left";if(s>=60)return Math.round(s/60)+" min left";return Math.round(s)+" s left"};
 let DL_TIMER=null;
 function renderDownloads(){
   const el=$("#dlList");
   let list=[];
   if(window.Android&&Android.getDownloadsJson){
-    try{list=JSON.parse(Android.getDownloadsJson())}catch(e){list=[]}
+    try{list=JSON.parse(Android.getDownloadsJson())}catch(e){
+      el.innerHTML='<div class="dls-note err">Couldn\'t read the download list from the app ('+esc(e.message||e)+').</div>';return;
+    }
   }
   if(!list.length){
-    el.innerHTML='<div class="msg">No downloads yet.<br><small>Open any movie or episode and tap ⬇ to download it into its own folder in Download/UHD Stream.</small></div>';
+    el.innerHTML='<div class="dls-note">No downloads yet.<br>Open any movie or episode and tap ⬇ to save it into its own folder in Download/UHD Stream.</div>';
     return;
   }
   el.innerHTML=list.map(d=>{
-    const pct=d.totalBytes>0?Math.min(100,Math.round((d.bytesDone*100)/d.totalBytes)):(d.status==="completed"?100:0);
-    const szTxt=d.totalBytes>0?`${fmtBytes(d.bytesDone)} / ${fmtBytes(d.totalBytes)}`:fmtBytes(d.bytesDone);
-    const spTxt=d.status==="downloading"&&d.speedBps>0?" · "+fmtSpeed(d.speedBps):"";
-    const stTxt=d.status==="completed"?"Completed":d.status==="paused"?"Paused":d.status==="queued"?"Queued":d.status==="error"?"Failed":"Downloading";
-    const toggleBtn=d.status==="completed"?"":((d.status==="downloading"||d.status==="queued")?`<button data-pause="${esc(d.id)}">⏸</button>`:`<button data-resume="${esc(d.id)}">▶ Resume</button>`);
-    const playBtn=d.status==="completed"?`<button data-play="${esc(d.id)}" data-path="${esc(d.filePath)}" data-title="${esc(d.title)}" data-q="${d.quality||720}">▶ Play</button>`:"";
-    return `<div class="dl-card">
-      <img src="${esc(d.poster||"")}" alt="">
+    const st=d.status,known=d.totalBytes>0;
+    const pct=known?Math.min(100,Math.floor((d.bytesDone*100)/d.totalBytes)):(st==="completed"?100:0);
+    const active=st==="downloading"||st==="queued";
+    const indet=st==="downloading"&&!known;
+    const stTxt=st==="completed"?"Completed":st==="paused"?"Paused":st==="queued"?"Queued":st==="error"?"Failed":"Downloading";
+    const stCls=st==="completed"?"ok":st==="error"?"bad":"g";
+    const saved=dlBase(d.filePath)||((d.title||"video")+"."+(d.ext||"mp4"));
+    const fileLine=d.srcFile&&d.srcFile!==saved?`${esc(d.srcFile)}<br>Saved as ${esc(saved)}`:esc(saved);
+    const sizeTxt=known?`<b>${fmtBytes(d.bytesDone)||"0 KB"}</b> of ${fmtBytes(d.totalBytes)}`:(d.bytesDone>0?`<b>${fmtBytes(d.bytesDone)}</b> · total size unknown`:"Waiting for data…");
+    const sp=st==="downloading"&&d.speedBps>0?fmtSpeed(d.speedBps):"";
+    const eta=st==="downloading"&&known&&d.speedBps>0?dlEta((d.totalBytes-d.bytesDone)/d.speedBps):"";
+    const pctTxt=known?pct+"%":(st==="completed"?"100%":"");
+    const tags=[`<span class="${stCls}">${stTxt}</span>`,d.provider?`<span class="g">${esc(d.provider)}</span>`:"",d.quality?`<span>${d.quality}p</span>`:"",`<span>${esc(String(d.ext||"mp4").toUpperCase())}</span>`,d.dub?`<span>${esc(d.dub)}</span>`:""].join("");
+    let msg="";
+    if(st==="error")msg=`<div class="dl-err"><b>Download failed:</b> ${esc(d.error||"The app didn't report a reason. Tap Retry to try again.")}</div>`;
+    else if(d.error)msg=`<div class="dl-err warn">${esc(d.error)}</div>`;
+    const btns=[];
+    if(st==="completed")btns.push(`<button class="pri" data-play="${esc(d.id)}" data-path="${esc(d.filePath)}" data-title="${esc(d.title)}" data-q="${d.quality||720}">Play</button>`,`<button class="dng" data-del="${esc(d.id)}" data-lbl="Delete">Delete</button>`);
+    else if(st==="error")btns.push(`<button class="pri" data-resume="${esc(d.id)}">Retry</button>`,`<button class="dng" data-del="${esc(d.id)}" data-lbl="Remove">Remove</button>`);
+    else if(active)btns.push(`<button data-pause="${esc(d.id)}">Pause</button>`,`<button class="dng" data-del="${esc(d.id)}" data-lbl="Cancel download">Cancel</button>`);
+    else btns.push(`<button class="pri" data-resume="${esc(d.id)}">Resume</button>`,`<button class="dng" data-del="${esc(d.id)}" data-lbl="Cancel download">Cancel</button>`);
+    return `<div class="dl-card${st==="error"?" err":""}">
+      ${d.poster?`<img src="${esc(d.poster)}" alt="" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'dl-ph',textContent:'⬇'}))">`:'<div class="dl-ph">⬇</div>'}
       <div class="dl-info">
         <b>${esc(d.title)}</b>
-        <small>${esc(d.quality?d.quality+"p ":"")}${esc((d.ext||"mp4").toUpperCase())}${d.dub?" · "+esc(d.dub):""} · ${stTxt} ${pct}%${spTxt}</small>
-        <div class="dl-pbar"><i style="width:${pct}%"></i></div>
-        <small>${szTxt}${d.folder?" · Folder: "+esc(d.folder):""}</small>
+        <div class="dl-file">${fileLine}</div>
+        <div class="dl-tags">${tags}</div>
+        ${st!=="completed"?`<div class="dl-pbar${indet?" indet":""}${st==="paused"?" paused":""}" role="progressbar" ${known?`aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"`:""}><i style="${indet?"":"width:"+pct+"%"}"></i></div>`:""}
+        <div class="dl-stat"><span>${sizeTxt}</span><span>${[pctTxt,sp,eta].filter(Boolean).join(" · ")}</span></div>
+        ${msg}
+        <div class="dl-acts">${btns.join("")}</div>
       </div>
-      <div class="dl-acts">${playBtn}${toggleBtn}<button data-del="${esc(d.id)}">✕</button></div>
     </div>`;
   }).join("");
 }
 
-$("#dlList").onclick=e=>{
+$("#dlList").onclick=async e=>{
   const b=e.target.closest("button");if(!b)return;
   if(b.dataset.pause&&window.Android?.pauseDownload){Android.pauseDownload(b.dataset.pause);renderDownloads()}
   else if(b.dataset.resume&&window.Android?.resumeDownload){Android.resumeDownload(b.dataset.resume);renderDownloads()}
   else if(b.dataset.del&&window.Android?.deleteDownload){
-    if(confirm("Delete this download and its file from your device?")){Android.deleteDownload(b.dataset.del);renderDownloads()}
+    const lbl=b.dataset.lbl||"Delete";
+    const ok=await uhdConfirm(lbl==="Remove"?"Remove this failed download and any partial file?":"Delete this download and its file from your device?",lbl==="Cancel download"?"Cancel it":lbl);
+    if(ok){Android.deleteDownload(b.dataset.del);renderDownloads()}
   }else if(b.dataset.play){
     const fp=b.dataset.path,t=b.dataset.title,q=+(b.dataset.q||720);
     const localUri=(fp.startsWith("file://")||fp.startsWith("content://"))?fp:("file://"+fp);
@@ -2610,152 +2759,373 @@ $("#dlList").onclick=e=>{
   }
 };
 
-let DL_CTX=null;
-$("#dlCancel").onclick=()=>$("#dlModal").classList.remove("open");
-$("#dlModal").onclick=e=>{if(e.target.id==="dlModal")$("#dlModal").classList.remove("open")};
-
-// Each provider change gets a request id; a slower response for an earlier provider is discarded.
-let DL_REQ=0;
-// Entry text in the download dialog: quality, format, server name (to tell mirrors apart) and size
-const dlLabel=x=>`${x.q?x.q+"p ":"Auto "}${x.t.toUpperCase()}${x.name?" · "+x.name:""}${x.sz>0?" ("+fmtBytes(x.sz)+")":""}`;
-async function loadDlStreamsForDub(dubIdx){
-  const v=D.vers[dubIdx];
-  const tok=++DL_REQ;
-  // Never wait forever on a provider: a timeout or error shows "No streams" instead of "Loading…".
-  const withT=(pr)=>Promise.race([pr.catch(()=>null),new Promise(res=>setTimeout(()=>res(null),25000))]);
-  $("#dlQual").innerHTML='<option value="">Loading qualities &amp; sizes…</option>';
-  $("#dlSub").innerHTML='<option value="">Loading subtitles…</option>';
-  let r=null;
-  try{
-    r=v?await withT(requestPlay(v,true,DL_CTX.se,DL_CTX.ep,true)):null;
-    if(!good(r)&&v?.fallbackSubjectId){
-      r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,DL_CTX.se,DL_CTX.ep,true));
-    }
-  }catch(e){r=null}
-  if(tok!==DL_REQ)return;
-  const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x),sz:Number(x.size||0)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
-  DL_CTX.streams=list;
-  if(!list.length){
-    $("#dlQual").innerHTML='<option value="">No streams available for this dub</option>';
-    $("#dlSub").innerHTML='<option value="-1">None</option>';
-    return;
-  }
-  const renderQuals=()=>{
-    $("#dlQual").innerHTML=list.map((x,i)=>`<option value="${i}">${dlLabel(x)}</option>`).join("");
-  };
-  renderQuals();
-  // Probe exact Content-Length for each direct stream so user sees file size before downloading
-  Promise.all(list.map(async(x,i)=>{
-    if(x.sz>0||x.t!=="mp4")return;
-    const s=await probeFileSize(x.url,x.headers);
-    if(s>0&&tok===DL_REQ){x.sz=s;const opt=$("#dlQual").options[i];if(opt)opt.textContent=dlLabel(x)}
-  }));
-
-  PB=v;
-  let caps=[];
-  try{caps=(await withT(getCaps(list[0])))||[]}catch(e){}
-  if(tok!==DL_REQ)return;
-  DL_CTX.subs=caps;
-  $("#dlSub").innerHTML='<option value="-1">None</option>'+caps.map((c,i)=>`<option value="${i}">${esc(c.lanName||c.lan||("Sub "+(i+1)))}</option>`).join("");
+// ---------- download selection sheet ----------
+let DL_CTX=null,DL_REQ=0,DL_POLL=null,DL_PUSHED=false,DL_SKIP=false;
+const dlProvName=v=>{
+  if(!v)return "Provider";if(v.pname)return v.pname;
+  const m={castle:"Castle",web:"MovieBox",mobile:"MovieBox Mobile",showbox:"Showbox","4khdhub":"4KHDHub"};
+  if(m[v.provider])return m[v.provider];
+  if(v.provider==="vega")return String(v.lang||"").split(" (Vega)")[0]||"Provider";
+  return v.provider?v.provider[0].toUpperCase()+v.provider.slice(1):"Provider";
+};
+const dlLangOf=v=>{
+  if(!v)return "";const l=String(v.lang||"");
+  if(v.provider==="vega"){const i=l.indexOf(" · ");return i>=0?l.slice(i+3).trim():"Not specified"}
+  return l||"Original";
+};
+const dlUrlName=u=>{try{const s=decodeURIComponent(new URL(u).pathname.split("/").filter(Boolean).pop()||"");return /\.[a-z0-9]{2,5}$/i.test(s)?s:""}catch(e){return ""}};
+const DL_EXTS=/^(mkv|mp4|m4v|webm|avi|ts|mov)$/i;
+const dlExtOf=x=>{
+  if(x.ext&&DL_EXTS.test(x.ext))return x.ext.toLowerCase();
+  const m=/\.(mkv|mp4|m4v|webm|avi|ts|mov)$/i.exec(String(x.url||"").split("?")[0]);
+  return m?m[1].toLowerCase():"";
+};
+const dlQLabel=q=>q>=2160?"2160p · 4K UHD":q>=1080?"1080p · Full HD":q>=720?"720p · HD":q>=480?"480p · SD":q>0?q+"p":"";
+const dlListedSize=x=>{
+  const s=x.size;if(s==null||s===""||s===0||s==="0")return "";
+  if(typeof s==="number"||/^\d+$/.test(String(s)))return fmtBytes(+s);
+  return String(s);
+};
+function dlSizeText(x){
+  if(x._sz>0)return {t:fmtBytes(x._sz),exact:true};
+  if(x._szState==="checking")return {t:"Checking…",wait:true};
+  const l=dlListedSize(x);
+  return l?{t:l+" (listed)",exact:false}:{t:"Unknown",exact:false};
 }
-$("#dlDub").onchange=()=>loadDlStreamsForDub(+$("#dlDub").value);
+const dlDownloadable=x=>x.t==="mp4";
+
+function dlOpen(){
+  $("#dlModal").classList.add("open");
+  if(!DL_PUSHED){try{history.pushState({dl:1},"")}catch(e){}DL_PUSHED=true}
+  document.body.style.overflow="hidden";
+}
+function dlClose(fromPop){
+  DL_CTX=null;clearInterval(DL_POLL);DL_POLL=null;DL_REQ++;
+  $("#dlModal").classList.remove("open");document.body.style.overflow="";
+  if(DL_PUSHED){DL_PUSHED=false;if(!fromPop){DL_SKIP=true;try{history.back()}catch(e){DL_SKIP=false}}}
+}
+$("#dlCancel").onclick=()=>{if(DL_CTX)DL_CTX.abort=true;dlClose()};
+$("#dlCancelX").onclick=()=>{if(DL_CTX)DL_CTX.abort=true;dlClose()};
+
+function dlStatusPill(ctx,i){
+  const a=ctx.avail[i];
+  if(!a)return `<span class="dls-pill">Not checked</span>`;
+  if(a.s==="pending")return `<span class="dls-pill wait"><i class="dls-spin"></i>Checking</span>`;
+  if(a.s==="ok")return `<span class="dls-pill ok">${a.n} stream${a.n===1?"":"s"}</span>`;
+  if(a.s==="none")return `<span class="dls-pill bad">No streams</span>`;
+  return `<span class="dls-pill bad">Unavailable</span>`;
+}
+function renderProviders(){
+  const ctx=DL_CTX;if(!ctx)return;
+  const box=$("#dlProv"),vers=D.vers||[];
+  box.classList.remove("scrolly");
+  if(ctx.searching&&!vers.length){
+    box.innerHTML='<div class="dls-skel"></div><div class="dls-skel"></div><div class="dls-skel"></div>';
+    $("#dlProvCount").innerHTML='<i class="dls-spin"></i>Searching providers…';$("#dlProvFilter").hidden=true;return;
+  }
+  if(!vers.length){
+    box.innerHTML=`<div class="dls-note err">No provider has this title right now.${typeof provWhy==="function"&&provWhy()?"<br><small>"+esc(provWhy())+"</small>":""}<button id="dlRetrySearch">Search providers again</button></div>`;
+    $("#dlProvCount").textContent="";$("#dlProvFilter").hidden=true;return;
+  }
+  const provs=new Set(vers.map(v=>v.pkey||v.vegaKey||v.provider));
+  $("#dlProvCount").innerHTML=`${provs.size} provider${provs.size===1?"":"s"} · ${vers.length} version${vers.length===1?"":"s"}${ctx.lateSearching?' · <i class="dls-spin"></i>still searching':""}`;
+  const f=$("#dlProvFilter");f.hidden=vers.length<8;
+  const q=(f.value||"").trim().toLowerCase();
+  const rows=vers.map((v,i)=>({v,i})).filter(({v})=>!q||(dlProvName(v)+" "+dlLangOf(v)).toLowerCase().includes(q));
+  if(vers.length>6)box.classList.add("scrolly");
+  box.innerHTML=rows.length?rows.map(({v,i})=>`<button class="dls-card${i===ctx.vi?" sel":""}" data-i="${i}" aria-pressed="${i===ctx.vi}">
+    <div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">${esc(dlProvName(v))}</div><div class="dls-sub">Language / dub: ${esc(dlLangOf(v))}</div></div>${dlStatusPill(ctx,i)}</div></button>`).join(""):'<div class="dls-note">No provider matches that filter.</div>';
+}
+function renderStreams(){
+  const ctx=DL_CTX;if(!ctx)return;const box=$("#dlStreams");
+  if(ctx.vi<0){box.innerHTML='<div class="dls-note">Pick a provider above to load its streams.</div>';$("#dlStreamCount").textContent="";return}
+  if(ctx.loadingStreams){box.innerHTML='<div class="dls-skel"></div><div class="dls-skel"></div>';$("#dlStreamCount").innerHTML='<i class="dls-spin"></i>Loading streams…';return}
+  const list=ctx.streams;
+  if(!list.length){
+    box.innerHTML=`<div class="dls-note err">${esc(ctx.streamErr||"This provider returned no streams for this title.")}<button id="dlRetryStreams">Try again</button></div>`;
+    $("#dlStreamCount").textContent="0 streams";return;
+  }
+  $("#dlStreamCount").textContent=`${list.length} stream${list.length===1?"":"s"}`;
+  const v=D.vers[ctx.vi];
+  box.innerHTML=list.map((x,i)=>{
+    const ok=dlDownloadable(x),sel=i===ctx.si,sz=dlSizeText(x);
+    const ext=dlExtOf(x);
+    const fname=x.file||dlUrlName(x.url);
+    const tags=String(x.tags||"").split(" · ").filter(Boolean);
+    const badges=[
+      `<span class="dls-b g">${esc(dlQLabel(x.q)||"Quality unknown")}</span>`,
+      `<span class="dls-b">${esc(ext?ext.toUpperCase():(ok?"Format unknown":x.t.toUpperCase()))}</span>`,
+      `<span class="dls-b${sz.exact?" g":""}">${sz.wait?'<i class="dls-spin"></i>':""}${esc(sz.t)}</span>`,
+      ...tags.map(t=>`<span class="dls-b">${esc(t)}</span>`)
+    ].join("");
+    const aud=x.langs||dlLangOf(v);
+    return `<button class="dls-card${sel?" sel":""}" data-i="${i}" ${ok?"":"disabled"} aria-pressed="${sel}">
+      <div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">${esc(fname||"File name not provided by this provider")}</div></div></div>
+      <div class="dls-badges">${badges}</div>
+      <div class="dls-meta"><b>Audio:</b> ${esc(aud||"Not specified")} · <b>Source:</b> ${esc(x.name||dlProvName(v))} · <b>Provider:</b> ${esc(dlProvName(v))}</div>
+      <div class="dls-av ${ok?"ok":"bad"}">${ok?"✓ Direct download available":"✕ Streaming playlist ("+esc(x.t.toUpperCase())+") – can't be saved as a single file"}</div>
+    </button>`;
+  }).join("");
+}
+function renderFormat(){
+  const ctx=DL_CTX;if(!ctx)return;const box=$("#dlFmtBox");const x=ctx.streams[ctx.si];
+  if(!x){box.innerHTML='<div class="dls-note">Select a downloadable stream to see its file format.</div>';return}
+  const ext=dlExtOf(x);
+  box.innerHTML=ext
+    ?`<div class="dls-seg"><button class="sel" disabled>${esc(ext.toUpperCase())} (.${esc(ext)})</button></div><div class="dls-sub" style="margin-top:8px">This is the format of the selected stream — it is the only one available, so it is chosen automatically.</div>`
+    :`<div class="dls-seg"><button class="sel" disabled>Format not reported</button></div><div class="dls-sub" style="margin-top:8px">This provider doesn't say which container the file uses. It will be saved with a <b>.mp4</b> extension (the default for direct links).</div>`;
+}
+function renderSubs(){
+  const ctx=DL_CTX;if(!ctx)return;const box=$("#dlSubs");
+  if(ctx.si<0){box.innerHTML='<div class="dls-note">Select a stream to see its subtitles.</div>';$("#dlSubCount").textContent="";return}
+  if(ctx.subsLoading){box.innerHTML='<div class="dls-skel" style="height:54px"></div>';$("#dlSubCount").innerHTML='<i class="dls-spin"></i>Checking…';return}
+  const subs=ctx.subs;
+  if(!subs.length){box.innerHTML=`<div class="dls-note">No subtitles available${ctx.subsErr?"<br><small>"+esc(ctx.subsErr)+"</small>":""}</div>`;$("#dlSubCount").textContent="0 tracks";return}
+  $("#dlSubCount").textContent=`${subs.length} track${subs.length===1?"":"s"}`;
+  const none=`<button class="dls-card${ctx.sub<0?" sel":""}" data-i="-1" aria-pressed="${ctx.sub<0}"><div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">No subtitles</div></div></div></button>`;
+  box.innerHTML=none+subs.map((c,i)=>{
+    const fmt=/\.vtt(\?|$)/i.test(c.url)?"VTT":(/\.srt(\?|$)/i.test(c.url)?"SRT":"");
+    return `<button class="dls-card${ctx.sub===i?" sel":""}" data-i="${i}" aria-pressed="${ctx.sub===i}"><div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">${esc(c.lanName||c.lan||("Track "+(i+1)))}</div><div class="dls-sub">${esc([c.lan?"Code: "+c.lan:"",fmt?"Format: "+fmt:"",c.from==="stream"?"Included with this stream":"From provider"].filter(Boolean).join(" · "))}</div></div></div></button>`;
+  }).join("");
+}
+function renderSummary(){
+  const ctx=DL_CTX;if(!ctx)return;
+  const v=D.vers&&D.vers[ctx.vi],x=ctx.streams[ctx.si];
+  const name=D.title+(ctx.se?` · S${ctx.se} E${ctx.ep}`:"");
+  const sub=ctx.sub>=0&&ctx.subs[ctx.sub]?(ctx.subs[ctx.sub].lanName||ctx.subs[ctx.sub].lan||"Selected track"):"None";
+  const ext=x?dlExtOf(x):"";
+  const sz=x?dlSizeText(x):null;
+  const row=(k,val,mu,wide)=>`<div${wide?' class="wide"':""}><small>${k}</small><span${mu?' class="mu"':""}>${esc(val)}</span></div>`;
+  const season=ctx.scope==="season"?(()=>{const s=(D.seasons||[]).find(s=>s.n===ctx.se);return s?`Season ${ctx.se} · ${s.eps.length} episodes`:""})():"";
+  $("#dlSummary").innerHTML=
+    row("Title",season||name,0,1)+
+    row("Provider",v?dlProvName(v):"—",!v)+
+    row("Dub / language",x?(x.langs||dlLangOf(v)||"Not specified"):(v?dlLangOf(v):"—"),!x)+
+    row("Quality",x?(dlQLabel(x.q)||"Unknown"):"—",!x)+
+    row(ctx.scope==="season"?"Size (per episode)":"File size",x?sz.t:"—",!x)+
+    row("Format",x?(ext?ext.toUpperCase():"MP4 (default)"):"—",!x)+
+    row("Subtitle",x?sub:"—",!x);
+  const go=$("#dlGo");go.disabled=!(x&&dlDownloadable(x))||ctx.busy;
+}
+function dlRenderAll(){renderProviders();renderStreams();renderFormat();renderSubs();renderSummary()}
+
+// ---- streams for one provider version (cached, shared with background availability checks) ----
+function dlFetchStreams(ctx,i){
+  if(ctx.cache[i])return ctx.cache[i];
+  const v=D.vers[i];if(!v)return Promise.resolve({streams:[],error:"Provider no longer in the list"});
+  ctx.avail[i]={s:"pending"};
+  const withT=pr=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error("The provider didn't answer within 25 seconds")),25000))]);
+  const p=(async()=>{
+    try{
+      let r=await withT(requestPlay(v,true,ctx.se,ctx.ep,true));
+      if(!good(r)&&v.fallbackSubjectId){
+        r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,ctx.se,ctx.ep,true));
+      }
+      if(!good(r)){
+        const why=r&&r.data&&r.data.limited?"The provider is rate-limiting right now. Try again in a bit.":(v.provider==="vega"&&LAST_VEGA_ERR?LAST_VEGA_ERR:"This provider returned no downloadable streams for this title.");
+        return {streams:[],error:why,none:true};
+      }
+      const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
+      return {streams:list,error:""};
+    }catch(e){return {streams:[],error:"Couldn't load streams: "+String(e&&e.message||e).slice(0,160)}}
+  })();
+  ctx.cache[i]=p;
+  p.then(res=>{
+    ctx.avail[i]=res.streams.length?{s:"ok",n:res.streams.length}:{s:res.none?"none":"err"};
+    if(DL_CTX===ctx)renderProviders();
+  });
+  return p;
+}
+async function dlProbeOthers(ctx){
+  if(ctx.probing)return;ctx.probing=true;
+  const next=()=>(D.vers||[]).findIndex((_,i)=>!ctx.cache[i]);
+  const worker=async()=>{for(;;){if(DL_CTX!==ctx||ctx.abort)return;const n=next();if(n<0)return;await dlFetchStreams(ctx,n)}};
+  try{await Promise.all([worker(),worker()])}finally{ctx.probing=false}
+}
+async function dlProbeSizes(ctx,tok){
+  const list=ctx.streams.map((x,i)=>({x,i})).filter(({x})=>dlDownloadable(x)&&!(x._sz>0));
+  list.forEach(({x})=>{x._szState="checking"});renderStreams();
+  let k=0;
+  const worker=async()=>{
+    while(k<list.length){
+      const {x}=list[k++];
+      if(DL_CTX!==ctx||ctx.tok!==tok)return;
+      const s=await probeFileSize(x.url,x.headers);
+      x._sz=s>0?s:0;x._szState="done";
+      if(DL_CTX===ctx&&ctx.tok===tok){renderStreams();renderSummary()}
+    }
+  };
+  await Promise.all([worker(),worker(),worker()]);
+}
+async function dlLoadSubs(ctx,tok){
+  const x=ctx.streams[ctx.si];ctx.subs=[];ctx.sub=-1;ctx.subsErr="";
+  if(!x){renderSubs();return}
+  ctx.subsLoading=true;renderSubs();
+  const list=(x.subs||[]).map(s=>({url:s.url,lanName:s.label||s.lang||"Subtitle",lan:s.lang&&s.lang!=="und"?s.lang:"",from:"stream"}));
+  try{
+    PB=D.vers[ctx.vi];
+    const caps=await Promise.race([getCaps(x),new Promise((_,rej)=>setTimeout(()=>rej(new Error("Subtitle lookup timed out")),20000))]);
+    (caps||[]).forEach(c=>list.push({url:c.url,lanName:c.lanName||c.lan||"Subtitle",lan:c.lan||"",from:"provider"}));
+  }catch(e){ctx.subsErr="Couldn't check provider subtitles: "+String(e&&e.message||e).slice(0,100)}
+  if(DL_CTX!==ctx||ctx.tok!==tok||ctx.sx!==x)return;
+  const seen=new Set();ctx.subs=list.filter(s=>s.url&&!seen.has(s.url)&&seen.add(s.url));
+  ctx.subsLoading=false;renderSubs();renderSummary();
+}
+
+async function loadDlStreamsForDub(i){
+  const ctx=DL_CTX;if(!ctx)return;const v=D.vers[i];if(!v)return;
+  const tok=++ctx.tok;DL_REQ=tok;
+  ctx.vi=i;ctx.si=-1;ctx.sub=-1;ctx.streams=[];ctx.subs=[];ctx.sx=null;ctx.loadingStreams=true;ctx.streamErr="";ctx.subsLoading=false;
+  dlRenderAll();
+  const res=await dlFetchStreams(ctx,i);
+  if(DL_CTX!==ctx||ctx.tok!==tok)return;
+  ctx.loadingStreams=false;ctx.streamErr=res.error;ctx.streams=res.streams;
+  const first=ctx.streams.findIndex(dlDownloadable);
+  ctx.si=first;ctx.sx=first>=0?ctx.streams[first]:null;
+  renderProviders();renderStreams();renderFormat();renderSummary();
+  dlProbeSizes(ctx,tok);
+  dlLoadSubs(ctx,tok);
+  dlProbeOthers(ctx);
+}
+function dlPickStream(i){
+  const ctx=DL_CTX;if(!ctx)return;const x=ctx.streams[i];if(!x||!dlDownloadable(x))return;
+  ctx.si=i;ctx.sx=x;const tok=++ctx.tok;
+  renderStreams();renderFormat();renderSummary();dlLoadSubs(ctx,tok);
+  dlProbeSizes(ctx,tok);
+}
+$("#dlProv").onclick=e=>{
+  if(e.target.closest("#dlRetrySearch")){dlResearch();return}
+  const b=e.target.closest(".dls-card");if(!b||!DL_CTX)return;
+  const i=+b.dataset.i;if(i!==DL_CTX.vi)loadDlStreamsForDub(i);
+};
+$("#dlProvFilter").oninput=()=>renderProviders();
+$("#dlStreams").onclick=e=>{
+  if(e.target.closest("#dlRetryStreams")){const c=DL_CTX;if(c){delete c.cache[c.vi];delete c.avail[c.vi];loadDlStreamsForDub(c.vi)}return}
+  const b=e.target.closest(".dls-card");if(b&&!b.disabled)dlPickStream(+b.dataset.i);
+};
+$("#dlSubs").onclick=e=>{
+  const b=e.target.closest(".dls-card");if(!b||!DL_CTX)return;
+  DL_CTX.sub=+b.dataset.i;renderSubs();renderSummary();
+};
+$("#dlScope").onclick=e=>{
+  const b=e.target.closest("button");if(!b||!DL_CTX)return;
+  DL_CTX.scope=b.dataset.s;renderScope();renderSummary();
+};
+function renderScope(){
+  const ctx=DL_CTX;if(!ctx)return;const wrap=$("#dlScopeWrap");
+  const seasonObj=ctx.se>0?(D.seasons||[]).find(s=>s.n===ctx.se):null;
+  if(!(seasonObj&&seasonObj.eps.length>1)){wrap.hidden=true;ctx.scope="ep";return}
+  wrap.hidden=false;
+  $("#dlScope").innerHTML=`<button data-s="ep" class="${ctx.scope==="ep"?"sel":""}">This episode<br><small>S${ctx.se} E${ctx.ep}</small></button><button data-s="season" class="${ctx.scope==="season"?"sel":""}">Whole season<br><small>${seasonObj.eps.length} episodes</small></button>`;
+}
+async function dlResearch(){
+  const ctx=DL_CTX;if(!ctx)return;
+  ctx.searching=true;D.vers=[];if(D._provCache)D._provCache={};renderProviders();
+  try{D.vers=(await resolveProviderForTitle(D.title,D.year))||[]}catch(e){D.vers=[]}
+  if(DL_CTX!==ctx)return;
+  ctx.searching=false;
+  if(D.vers.length)loadDlStreamsForDub(Math.min(D.v||0,D.vers.length-1));else renderProviders();
+}
+
+// Providers that finish searching late are appended to D.vers by the existing engine; pick them up here.
+function dlPoll(ctx){
+  clearInterval(DL_POLL);let n=0;
+  DL_POLL=setInterval(()=>{
+    if(DL_CTX!==ctx){clearInterval(DL_POLL);return}
+    const len=(D.vers||[]).length;
+    ctx.lateSearching=++n<40;           // ~1 min of watching for late providers
+    if(len!==ctx.verCount){ctx.verCount=len;renderProviders();dlProbeOthers(ctx)}
+    else if(!ctx.lateSearching)renderProviders();
+    if(!ctx.lateSearching)clearInterval(DL_POLL);
+  },1500);
+}
+
+async function downloadEpisode(se,ep,posterImg){
+  if(D.unreleased||D.unavailable){uhdToast("Stream is not available to download.",true);return}
+  const ctx=DL_CTX={se,ep,posterImg,vi:-1,si:-1,sub:-1,sx:null,scope:"ep",cache:{},avail:{},tok:0,streams:[],subs:[],searching:false,lateSearching:true,verCount:(D.vers||[]).length};
+  $("#dlTitle").textContent=D.title+(se?` · S${se} E${ep}`:"");
+  $("#dlSub2").textContent=[D.year,D.type==="series"?"TV show":"Movie"].filter(Boolean).join(" · ");
+  $("#dlProvFilter").value="";$("#dlScroll").scrollTop=0;$("#dlGo").textContent="Download";
+  renderScope();dlOpen();
+  if(!D.vers||!D.vers.length){
+    ctx.searching=true;dlRenderAll();
+    try{D.vers=(await resolveProviderForTitle(D.title,D.year))||[]}catch(e){D.vers=[]}
+    if(DL_CTX!==ctx)return;
+    ctx.searching=false;ctx.verCount=D.vers.length;
+  }
+  if(!D.vers.length){dlRenderAll();dlPoll(ctx);return}
+  dlPoll(ctx);
+  loadDlStreamsForDub(Math.min(D.v||0,D.vers.length-1));
+}
 
 $("#dlGo").onclick=async()=>{
-  if(!DL_CTX||!DL_CTX.streams||!DL_CTX.streams.length){alert("No stream selected.");return}
-  const qi=+$("#dlQual").value;
-  const pick=DL_CTX.streams[qi];
-  if(!pick){alert("Select a quality.");return}
-  if(pick.t!=="mp4"){alert("Please select an MP4 stream for offline download (HLS/DASH playlists cannot be saved as a single video file).");return}
-  const ext=$("#dlFmt").value||"mp4";
-  const dubIdx=+$("#dlDub").value;
-  const ver=D.vers[dubIdx];
-  const dubName=ver?.lang||"Original";
-  const si=+$("#dlSub").value;
-  const subObj=(si>=0&&DL_CTX.subs)?DL_CTX.subs[si]:null;
+  const ctx=DL_CTX;
+  if(!ctx||ctx.busy)return;
+  const pick=ctx.streams[ctx.si];
+  if(!pick){uhdToast("Choose a stream first.",true);return}
+  if(!dlDownloadable(pick)){uhdToast("This stream is a "+pick.t.toUpperCase()+" playlist and can't be saved as one video file.",true);return}
+  if(!(window.Android&&Android.startDownload)){uhdToast("Native download is only available in the Android app.",true);return}
+  const ver=D.vers[ctx.vi];
+  const ext=dlExtOf(pick)||"mp4";
+  const dubName=pick.langs||(dlLangOf(ver)==="Not specified"?"Original":dlLangOf(ver));
+  const subObj=ctx.sub>=0?ctx.subs[ctx.sub]:null;
   const subLangWant=subObj?(subObj.lan||subObj.lanName||""):"";
-  const scope=(DL_CTX.se>0&&$("#dlScope").value==="season")?"season":"ep";
-  $("#dlModal").classList.remove("open");
+  const provName=dlProvName(ver);
+  const start=(id,url,label,folder,sUrl,sLang,q,hdrs,srcFile)=>{
+    if(typeof Android.startDownload2==="function")
+      Android.startDownload2(id,url,label,folder,ext,cfg.base,sUrl,sLang,ctx.posterImg||"",q,dubName,JSON.stringify(hdrs||{}),provName,srcFile||"");
+    else Android.startDownload(id,url,label,folder,ext,cfg.base,sUrl,sLang,ctx.posterImg||"",q,dubName,JSON.stringify(hdrs||{}));
+  };
+  const finish=()=>{
+    dlClose();
+    if($("#det").classList.contains("open"))setTimeout(()=>{try{history.back()}catch(e){}},60);
+    setTimeout(()=>switchNav("downloads"),220);
+  };
 
-  if(!(window.Android&&Android.startDownload)){
-    alert("Native download is only available in the Android app.");
-    return;
+  if(ctx.scope!=="season"){
+    const label=D.title+(ctx.se?` · S${ctx.se} E${ctx.ep}`:"");
+    start("dl_"+Date.now(),pick.url,label,D.title,subObj?subObj.url:"",subObj?(subObj.lanName||subObj.lan||"sub"):"",pick.q||720,pick.headers,pick.file||dlUrlName(pick.url));
+    finish();return;
   }
 
-  if(scope==="ep"){
-    const label=D.title+(DL_CTX.se?` · S${DL_CTX.se} E${DL_CTX.ep}`:"");
-    Android.startDownload(
-      "dl_"+Date.now(),pick.url,label,D.title,ext,cfg.base,
-      subObj?subObj.url:"",subObj?(subObj.lanName||subObj.lan||"sub"):"",
-      DL_CTX.posterImg||"",pick.q||720,dubName,JSON.stringify(pick.headers||{})
-    );
-    if($("#det").classList.contains("open"))history.back();
-    setTimeout(()=>switchNav("downloads"),150);
-    return;
-  }
-
-  // Whole Season download
-  const seasonObj=(D.seasons||[]).find(s=>s.n===DL_CTX.se);
+  // Whole season: resolve each episode from the same provider version
+  const seasonObj=(D.seasons||[]).find(s=>s.n===ctx.se);
   const eps=seasonObj?seasonObj.eps:[];
-  if(!eps.length){alert("No episodes found for this season.");return}
-  const targetQ=pick.q||720;
-  let toast=document.createElement("div");toast.textContent=`Queueing Season ${DL_CTX.se} (${eps.length} episodes)…`;
-  toast.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:999px;z-index:99999;font:600 14px system-ui";
-  document.body.appendChild(toast);
-
-  let queued=0;
-  for(const eItem of eps){
+  if(!eps.length){uhdToast("No episodes found for this season.",true);return}
+  ctx.busy=true;ctx.abort=false;const go=$("#dlGo");go.disabled=true;
+  const targetQ=pick.q||720;let queued=0;const failed=[];
+  for(let n=0;n<eps.length;n++){
+    if(DL_CTX!==ctx||ctx.abort)break;
+    const eItem=eps[n];go.textContent=`Queueing ${n+1} of ${eps.length}…`;
     try{
-      const r=await requestPlay(ver,true,DL_CTX.se,eItem.episode,true);
+      const r=await requestPlay(ver,true,ctx.se,eItem.episode,true);
       const mp4s=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).filter(x=>x.t==="mp4").sort((a,b)=>Math.abs((a.q||0)-targetQ)-Math.abs((b.q||0)-targetQ)||(b.q-a.q));
-      if(!mp4s.length)continue;
+      if(!mp4s.length){failed.push("E"+eItem.episode);continue}
       const chosen=mp4s[0];
       let epSubUrl="",epSubLang="";
       if(subLangWant){
-        try{
-          PB=ver;
-          const caps=await getCaps(chosen);
-          const match=caps.find(c=>(c.lan||c.lanName||"").toLowerCase()===subLangWant.toLowerCase())||caps[0];
-          if(match){epSubUrl=match.url;epSubLang=match.lanName||match.lan||"sub"}
-        }catch(_){}
+        let pool=(chosen.subs||[]).map(s=>({url:s.url,lan:s.lang,lanName:s.label}));
+        try{PB=ver;pool=pool.concat(await getCaps(chosen))}catch(_){}
+        const match=pool.find(c=>(c.lan||c.lanName||"").toLowerCase()===subLangWant.toLowerCase());
+        if(match){epSubUrl=match.url;epSubLang=match.lanName||match.lan||"sub"}
       }
-      const label=`${D.title} · S${DL_CTX.se} E${eItem.episode}`;
-      Android.startDownload(
-        "dl_"+Date.now()+"_"+eItem.episode,chosen.url,label,D.title,ext,cfg.base,
-        epSubUrl,epSubLang,DL_CTX.posterImg||"",chosen.q||targetQ,dubName,JSON.stringify(chosen.headers||{})
-      );
+      const cExt=dlExtOf(chosen)||"mp4";
+      const label=`${D.title} · S${ctx.se} E${eItem.episode}`;
+      if(typeof Android.startDownload2==="function")
+        Android.startDownload2("dl_"+Date.now()+"_"+eItem.episode,chosen.url,label,D.title,cExt,cfg.base,epSubUrl,epSubLang,ctx.posterImg||"",chosen.q||targetQ,chosen.langs||dubName,JSON.stringify(chosen.headers||{}),provName,chosen.file||dlUrlName(chosen.url));
+      else Android.startDownload("dl_"+Date.now()+"_"+eItem.episode,chosen.url,label,D.title,cExt,cfg.base,epSubUrl,epSubLang,ctx.posterImg||"",chosen.q||targetQ,chosen.langs||dubName,JSON.stringify(chosen.headers||{}));
       queued++;
-    }catch(_){}
+    }catch(e){failed.push("E"+eItem.episode)}
   }
-  toast.remove();
-  if(!queued){alert("Couldn't find downloadable MP4 streams for this season.");return}
-  if($("#det").classList.contains("open"))history.back();
-  setTimeout(()=>switchNav("downloads"),150);
+  ctx.busy=false;
+  if(DL_CTX!==ctx)return;
+  if(!queued){go.textContent="Download";renderSummary();uhdToast(ctx.abort?"Cancelled.":"No downloadable streams were found for this season from "+provName+".",true,4500);return}
+  if(failed.length)uhdToast(`Queued ${queued} of ${eps.length}. Not found: ${failed.join(", ")}`,true,5000);
+  finish();
 };
 
-async function downloadEpisode(se,ep,posterImg){
-  if(D.unreleased||D.unavailable){alert("Stream is not available to download.");return}
-  let toast=document.createElement("div");toast.textContent="Loading download options…";
-  toast.style.cssText="position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:#14120d;color:#e8c872;border:1px solid #6b5a2a;padding:10px 18px;border-radius:999px;z-index:99999;font:600 14px system-ui";
-  document.body.appendChild(toast);
-  try{
-    if(!D.vers||!D.vers.length)D.vers=await resolveProviderForTitle(D.title,D.year)||[];
-    toast.remove();
-    if(!D.vers.length){alert("No streams available to download.");return}
-    DL_CTX={se,ep,posterImg,streams:[],subs:[]};
-    const seasonObj=se>0?(D.seasons||[]).find(s=>s.n===se):null;
-    if(seasonObj&&seasonObj.eps.length>1){
-      $("#dlScopeWrap").hidden=false;
-      $("#dlScope").options[0].textContent=`Current Episode (S${se} E${ep})`;
-      $("#dlScope").options[1].textContent=`Whole Season ${se} (${seasonObj.eps.length} episodes)`;
-      $("#dlScope").value="ep";
-    }else{
-      $("#dlScopeWrap").hidden=true;
-    }
-    $("#dlDub").innerHTML=D.vers.map((v,i)=>`<option value="${i}" ${i===(D.v||0)?"selected":""}>${esc(v.lang||"Original")}</option>`).join("");
-    $("#dlModal").classList.add("open");
-    await loadDlStreamsForDub(D.v||0);
-  }catch(e){toast.remove();alert("Couldn't load download options.")}
-}
+// Android back button / history: close the sheet first
+
 function switchNav(tab){
   if(tab==="settings"&&!askPin())return;
   document.querySelectorAll("#bnav .nb").forEach(b=>b.classList.toggle("on",b.dataset.nav===tab));

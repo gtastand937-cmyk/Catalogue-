@@ -1,15 +1,23 @@
 package com.moviebox.app
 
+import android.app.Dialog
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.content.pm.ActivityInfo
 import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
+import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.FrameLayout
@@ -62,7 +70,12 @@ class PlayerActivity : AppCompatActivity() {
 
     companion object {
         @Volatile var current: PlayerActivity? = null
-        private val GOLD = Color.parseColor("#FFD700")
+        private val GOLD = Color.parseColor("#D4AF37")
+        private val GOLD_LIGHT = Color.parseColor("#F0D69A")
+        private val INK = Color.parseColor("#0B0A07")
+        private val CARD = Color.parseColor("#17140E")
+        private val MUTED = Color.parseColor("#AAA18F")
+        private val ERR = Color.parseColor("#FF9B8F")
     }
 
     private var player: ExoPlayer? = null
@@ -86,6 +99,19 @@ class PlayerActivity : AppCompatActivity() {
     private var dubVers: List<DubVer> = emptyList()
     private var dubIdx = 0
     private var switchingDub = false
+    private var switchToken = 0
+    private var pendingSwitchIdx = 0
+    private var pendingSwitchAt = 0L
+    // Snapshot of the source we were playing before a switch, used if the new one can't play
+    private class Revert(
+        val sources: List<Triple<String, String, Int>>,
+        val subs: List<Triple<String, String, String>>,
+        val dubIdx: Int,
+        val detailPath: String
+    )
+    private var pendingRevert: Revert? = null
+    private lateinit var loadingBox: LinearLayout
+    private lateinit var loadingText: TextView
     private var startPos = 0L
     private var si = 0 // source index
     private var vi = 0 // header variant index
@@ -173,7 +199,52 @@ class PlayerActivity : AppCompatActivity() {
         }
     }
 
+    private fun parseSources(sa: JSONArray): List<Triple<String, String, Int>> = (0 until sa.length()).map {
+        val o = sa.getJSONObject(it)
+        val u = o.getString("url")
+        srcInfo[u] = o
+        val hj = o.optJSONObject("headers")
+        if (hj != null && hj.length() > 0) {
+            val hm = HashMap<String, String>()
+            hj.keys().forEach { k -> hm[k] = hj.optString(k) }
+            urlHeaders[u] = hm
+        }
+        Triple(u, o.optString("type", "mp4"), o.optInt("q", 0))
+    }
+
+    private fun parseSubs(ua: JSONArray?): List<Triple<String, String, String>> =
+        if (ua == null) emptyList() else (0 until ua.length()).map {
+            val o = ua.getJSONObject(it)
+            Triple(o.getString("url"), o.optString("lang", "und"), o.optString("label", "Subtitle"))
+        }
+
+    private fun dp(v: Int): Int = (resources.displayMetrics.density * v).toInt()
+
+    private fun showLoading(msg: String) {
+        loadingText.text = msg
+        loadingBox.visibility = View.VISIBLE
+    }
+
+    private fun hideLoading() {
+        loadingBox.visibility = View.GONE
+    }
+
+    // Clear, visible error (stays a few seconds); playback controls remain usable underneath
+    private fun notifyError(msg: String) {
+        info.setTextColor(ERR)
+        info.text = msg
+        info.visibility = View.VISIBLE
+        info.removeCallbacks(hideInfoRunnable)
+        info.postDelayed(hideInfoRunnable, 7000L)
+    }
+
+    private val hideInfoRunnable = Runnable {
+        info.visibility = View.GONE
+        info.setTextColor(Color.WHITE)
+    }
+
     private fun say(s: String) {
+        info.setTextColor(Color.WHITE)
         lines.add(s)
         while (lines.size > 6) lines.removeAt(0)
         info.text = lines.joinToString("\n")
@@ -182,9 +253,11 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun barBtn(text: String, onClick: (Button) -> Unit) = Button(this).apply {
         this.text = text
-        setTextColor(Color.WHITE)
+        setTextColor(GOLD_LIGHT)
         setBackgroundColor(Color.TRANSPARENT)
         textSize = 12f
+        setAllCaps(false)
+        typeface = Typeface.DEFAULT_BOLD
         minWidth = 0
         minimumWidth = 0
         setOnClickListener { onClick(this) }
@@ -233,27 +306,11 @@ class PlayerActivity : AppCompatActivity() {
         if (da != null) dubs = (0 until da.length()).map { da.optString(it, "Original") }
         val dva = d.optJSONArray("dubVers")
         if (dva != null) dubVers = parseDubVers(dva)
-        val sa = d.getJSONArray("sources")
-        sources = (0 until sa.length()).map {
-            val o = sa.getJSONObject(it)
-            val u = o.getString("url")
-            srcInfo[u] = o
-            val hj = o.optJSONObject("headers")
-            if (hj != null && hj.length() > 0) {
-                val hm = HashMap<String, String>()
-                hj.keys().forEach { k -> hm[k] = hj.optString(k) }
-                urlHeaders[u] = hm
-            }
-            Triple(u, o.optString("type", "mp4"), o.optInt("q", 0))
-        }
+        sources = parseSources(d.getJSONArray("sources"))
         rebuildOrder()
         oi = 0
         si = order[0]
-        val ua = d.optJSONArray("subs")
-        if (ua != null) subs = (0 until ua.length()).map {
-            val o = ua.getJSONObject(it)
-            Triple(o.getString("url"), o.optString("lang", "und"), o.optString("label", "Subtitle"))
-        }
+        subs = parseSubs(d.optJSONArray("subs"))
 
         playerView = PlayerView(this).apply {
             resizeMode = aspectModes[aspect]
@@ -285,8 +342,11 @@ class PlayerActivity : AppCompatActivity() {
         topBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(0x66000000)
-            setPadding(48, 8, 48, 8)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(0xEE000000.toInt(), 0x00000000)
+            )
+            setPadding(48, 8, 48, 24)
         }
         topBar.addView(barBtn("←") { finish() })
         titleView = TextView(this).apply {
@@ -322,6 +382,24 @@ class PlayerActivity : AppCompatActivity() {
         root.addView(playerView, FrameLayout.LayoutParams(-1, -1))
         root.addView(topBar, FrameLayout.LayoutParams(-1, -2, Gravity.TOP))
         root.addView(info, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM or Gravity.START))
+
+        loadingBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(18), dp(12), dp(20), dp(12))
+            background = GradientDrawable().apply {
+                setColor(0xEE0B0A07.toInt()); cornerRadius = dp(16).toFloat(); setStroke(dp(1), GOLD)
+            }
+            visibility = View.GONE
+            isClickable = false   // never blocks the player controls underneath
+        }
+        loadingBox.addView(ProgressBar(this).apply {
+            isIndeterminate = true
+            indeterminateTintList = ColorStateList.valueOf(GOLD)
+        }, LinearLayout.LayoutParams(dp(26), dp(26)).apply { rightMargin = dp(12) })
+        loadingText = TextView(this).apply { setTextColor(GOLD_LIGHT); textSize = 14f; typeface = Typeface.DEFAULT_BOLD }
+        loadingBox.addView(loadingText)
+        root.addView(loadingBox, FrameLayout.LayoutParams(-2, -2, Gravity.CENTER))
         setContentView(root)
 
         load(startPos)
@@ -370,50 +448,43 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun settingsDialog() {
         val decoderLabels = arrayOf("Auto", "Hardware", "Software")
-        val items = arrayOf(
+        val items = listOf(
             "Decoder: ${decoderLabels[decoderMode]}",
             "HDR: ${if (hdrEnabled) "On" else "Off"}",
             "Dolby: ${if (dolbyEnabled) "On" else "Off"}"
         )
-        AlertDialog.Builder(this)
-            .setTitle("Player Settings")
-            .setItems(items) { _, which ->
-                when (which) {
-                    0 -> decoderModeDialog()
-                    1 -> {
-                        hdrEnabled = !hdrEnabled
-                        savePlayerPrefs()
-                        rebuildOrder()
-                        Toast.makeText(this, "HDR ${if (hdrEnabled) "On" else "Off"}", Toast.LENGTH_SHORT).show()
-                        load(player?.currentPosition ?: 0L)
-                    }
-                    2 -> {
-                        dolbyEnabled = !dolbyEnabled
-                        savePlayerPrefs()
-                        Toast.makeText(this, "Dolby ${if (dolbyEnabled) "On" else "Off"}", Toast.LENGTH_SHORT).show()
-                        // Dolby mainly affects audio track preference; reload to apply
-                        load(player?.currentPosition ?: 0L)
-                    }
-                }
-            }
-            .show()
-    }
-
-    private fun decoderModeDialog() {
-        val labels = arrayOf("Auto", "Hardware", "Software")
-        val checked = labels.mapIndexed { i, l -> l + if (i == decoderMode) "   ✓" else "" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Decoder")
-            .setItems(checked) { _, which ->
-                if (which != decoderMode) {
-                    decoderMode = which
-                    fallbackSoftware = false
+        choiceDialog("Player Settings", items, -1) { which ->
+            when (which) {
+                0 -> decoderModeDialog()
+                1 -> {
+                    hdrEnabled = !hdrEnabled
                     savePlayerPrefs()
-                    Toast.makeText(this, "Decoder: ${labels[which]}", Toast.LENGTH_SHORT).show()
+                    rebuildOrder()
+                    Toast.makeText(this, "HDR ${if (hdrEnabled) "On" else "Off"}", Toast.LENGTH_SHORT).show()
+                    load(player?.currentPosition ?: 0L)
+                }
+                2 -> {
+                    dolbyEnabled = !dolbyEnabled
+                    savePlayerPrefs()
+                    Toast.makeText(this, "Dolby ${if (dolbyEnabled) "On" else "Off"}", Toast.LENGTH_SHORT).show()
+                    // Dolby mainly affects audio track preference; reload to apply
                     load(player?.currentPosition ?: 0L)
                 }
             }
-            .show()
+        }
+    }
+
+    private fun decoderModeDialog() {
+        val labels = listOf("Auto", "Hardware", "Software")
+        choiceDialog("Decoder", labels, decoderMode) { which ->
+            if (which != decoderMode) {
+                decoderMode = which
+                fallbackSoftware = false
+                savePlayerPrefs()
+                Toast.makeText(this, "Decoder: ${labels[which]}", Toast.LENGTH_SHORT).show()
+                load(player?.currentPosition ?: 0L)
+            }
+        }
     }
 
     private fun trackDialog(name: String, type: Int) {
@@ -524,6 +595,14 @@ class PlayerActivity : AppCompatActivity() {
     private fun switchDubInPlace(which: Int) {
         if (switchingDub) return
         val ver = dubVers.getOrNull(which)
+        if (ver != null && (ver.subjectId.isEmpty() || (ver.provider != "web" && ver.provider != "mobile")) &&
+            MainActivity.instance != null
+        ) {
+            // Vega / Castle / ShowBox / 4KHDHub: streams are resolved by the page's provider engine.
+            // Ask it from here so the player never has to close.
+            switchViaJs(which, ver)
+            return
+        }
         if (ver == null || ver.subjectId.isEmpty() || (ver.provider != "web" && ver.provider != "mobile")) {
             // Fallback to legacy return if dubVers weren't provided
             setResult(RESULT_OK, Intent()
@@ -536,7 +615,7 @@ class PlayerActivity : AppCompatActivity() {
         switchingDub = true
         val at = player?.currentPosition ?: 0L
         player?.pause()
-        say("Loading ${dubs.getOrElse(which) { ver.lang }}…")
+        showLoading("Switching to ${nameOf(ver)}…")
 
         thread {
             var found = requestPlayForDub(ver.subjectId, ver.detailPath, true, ver.provider)
@@ -576,11 +655,12 @@ class PlayerActivity : AppCompatActivity() {
                 switchingDub = false
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 if (found.isEmpty()) {
-                    info.visibility = View.GONE
-                    Toast.makeText(this, "Couldn't load ${ver.lang} stream", Toast.LENGTH_SHORT).show()
+                    hideLoading()
+                    notifyError("Couldn't load ${nameOf(ver)} (${ver.lang}): the provider returned no streams for this title. Staying on the current source.")
                     player?.play()
                     return@runOnUiThread
                 }
+                pendingRevert = Revert(sources, subs, dubIdx, detailPath)
                 dubIdx = which
                 detailPath = usedDetailPath
                 sources = found.map { it.first }
@@ -594,6 +674,63 @@ class PlayerActivity : AppCompatActivity() {
                 Toast.makeText(this, "Dub: ${ver.lang}", Toast.LENGTH_SHORT).show()
                 load(at)
             }
+        }
+    }
+
+    // Switch provider/dub in place for providers whose streams are resolved by the page (JS) engine.
+    private fun switchViaJs(which: Int, ver: DubVer) {
+        val main = MainActivity.instance ?: return
+        val tok = ++switchToken
+        switchingDub = true
+        pendingSwitchIdx = which
+        pendingSwitchAt = player?.currentPosition ?: 0L
+        player?.pause()
+        showLoading("Switching to ${nameOf(ver)}…")
+        main.requestPlayerSwitch(tok, which, seasonNum, episodeNum)
+        // If the page never answers, say so and keep the current stream playing
+        playerView.postDelayed({
+            if (switchingDub && switchToken == tok && !isFinishing && !isDestroyed) {
+                switchingDub = false
+                hideLoading()
+                notifyError("${nameOf(ver)} didn't respond in time. Staying on the current source.")
+                player?.play()
+            }
+        }, 45000L)
+    }
+
+    // Answer from the page's provider engine (MainActivity.Bridge.deliverPlayerSwitch)
+    fun onSwitchResult(tok: Int, json: String) {
+        runOnUiThread {
+            if (tok != switchToken || !switchingDub || isFinishing || isDestroyed) return@runOnUiThread
+            switchingDub = false
+            val ver = dubVers.getOrNull(pendingSwitchIdx)
+            val o = try { JSONObject(json) } catch (_: Exception) { null }
+            val sa = o?.optJSONArray("sources")
+            if (o == null || !o.optBoolean("ok", false) || sa == null || sa.length() == 0) {
+                val why = o?.optString("error").orEmpty().ifEmpty { "the provider returned no playable streams" }
+                hideLoading()
+                notifyError("Couldn't load ${nameOf(ver)}: $why. Staying on the current source.")
+                player?.play()
+                return@runOnUiThread
+            }
+            val newSources = try { parseSources(sa) } catch (e: Exception) {
+                hideLoading()
+                notifyError("Couldn't read the streams from ${nameOf(ver)}: ${e.message}")
+                player?.play()
+                return@runOnUiThread
+            }
+            pendingRevert = Revert(sources, subs, dubIdx, detailPath)
+            sources = newSources
+            subs = parseSubs(o.optJSONArray("subs"))
+            dubIdx = o.optInt("dub", pendingSwitchIdx)
+            dubFilter = null
+            rebuildOrder()
+            oi = 0
+            si = order[0]
+            vi = 0
+            busyRetries = 0
+            showLoading("Loading ${nameOf(ver)}…")
+            load(pendingSwitchAt)   // same position as before the switch
         }
     }
 
@@ -693,22 +830,86 @@ class PlayerActivity : AppCompatActivity() {
     // ---------- selection dialogs (selected row is gold) ----------
     private var dubFilter: String? = null
 
+    // Black & gold selection dialog. The selected row has a gold border and a check mark; the rest stay
+    // white/grey. A label's first line is the title, any further lines are secondary text (never truncated).
     private fun choiceDialog(title: String, labels: List<String>, selected: Int, onPick: (Int) -> Unit) {
-        val pad = (resources.displayMetrics.density * 20).toInt()
-        val padV = (resources.displayMetrics.density * 10).toInt()
-        val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, labels) {
-            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                val v = super.getView(position, convertView, parent) as TextView
-                v.setTextColor(if (position == selected) GOLD else Color.WHITE)
-                v.textSize = 15f
-                v.setPadding(pad, padV, pad, padV)
-                return v
+        val dlg = Dialog(this)
+        dlg.requestWindowFeature(Window.FEATURE_NO_TITLE)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(INK); cornerRadius = dp(20).toFloat(); setStroke(dp(1), 0x66D4AF37)
+            }
+            setPadding(dp(16), dp(16), dp(16), dp(12))
+        }
+        card.addView(TextView(this).apply {
+            text = title
+            setTextColor(GOLD_LIGHT)
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(dp(4), 0, dp(4), dp(12))
+        })
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        labels.forEachIndexed { i, label ->
+            val isSel = i == selected
+            val parts = label.split("\n")
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                background = GradientDrawable().apply {
+                    setColor(if (isSel) 0x24D4AF37 else CARD)
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(if (isSel) dp(2) else dp(1), if (isSel) GOLD else 0x2EFFFFFF)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { dlg.dismiss(); onPick(i) }
+            }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(TextView(this).apply {
+                text = parts[0]
+                setTextColor(if (isSel) GOLD_LIGHT else Color.WHITE)
+                textSize = 15f
+                typeface = if (isSel) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+            })
+            parts.drop(1).filter { it.isNotEmpty() }.forEach { extra ->
+                col.addView(TextView(this).apply {
+                    text = extra
+                    setTextColor(if (isSel) GOLD else MUTED)
+                    textSize = 12f
+                    setPadding(0, dp(2), 0, 0)
+                })
+            }
+            row.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+            if (isSel) row.addView(TextView(this).apply {
+                text = "✓"; setTextColor(GOLD); textSize = 18f; typeface = Typeface.DEFAULT_BOLD
+                setPadding(dp(10), 0, 0, 0)
+            })
+            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
+        val maxH = (resources.displayMetrics.heightPixels * 0.62f).toInt()
+        val scroll = object : ScrollView(this) {
+            override fun onMeasure(w: Int, h: Int) {
+                super.onMeasure(w, View.MeasureSpec.makeMeasureSpec(maxH, View.MeasureSpec.AT_MOST))
             }
         }
-        AlertDialog.Builder(this)
-            .setTitle(title)
-            .setAdapter(adapter) { _, which -> onPick(which) }
-            .show()
+        scroll.addView(list)
+        card.addView(scroll, LinearLayout.LayoutParams(-1, -2))
+        card.addView(TextView(this).apply {
+            text = "Close"
+            setTextColor(GOLD_LIGHT)
+            textSize = 14f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(0, dp(10), 0, dp(6))
+            setOnClickListener { dlg.dismiss() }
+        })
+        dlg.setContentView(card)
+        dlg.window?.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+        dlg.show()
+        val w = minOf(dp(520), (resources.displayMetrics.widthPixels * 0.92f).toInt())
+        dlg.window?.setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
     private fun keyOf(v: DubVer?): String = if (v == null) "" else v.pkey.ifEmpty { v.provider }
@@ -735,13 +936,16 @@ class PlayerActivity : AppCompatActivity() {
     private fun providersDialog() {
         val keys = dubVers.map { keyOf(it) }.distinct()
         if (keys.isEmpty()) {
-            Toast.makeText(this, "Only one provider has this title", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "No other providers have this title yet", Toast.LENGTH_SHORT).show()
             return
         }
         val firstOf = keys.map { k -> dubVers.first { keyOf(it) == k } }
         val labels = firstOf.map { v ->
-            val n = dubVers.count { keyOf(it) == keyOf(v) }
-            nameOf(v) + if (n > 1) "  ($n versions)" else ""
+            val group = dubVers.filter { keyOf(it) == keyOf(v) }
+            val langs = group.map { if (it.provider == "vega") it.lang.substringAfter(" · ", "") else it.lang }
+                .filter { it.isNotEmpty() }.distinct().joinToString(", ")
+            nameOf(v) + (if (group.size > 1) "  (${group.size} versions)" else "") +
+                (if (langs.isNotEmpty()) "\n$langs" else "")
         }
         val sel = keys.indexOf(keyOf(dubVers.getOrNull(dubIdx)))
         choiceDialog("Providers", labels, sel) { which ->
@@ -835,7 +1039,7 @@ class PlayerActivity : AppCompatActivity() {
                         load(player?.currentPosition ?: 0L)
                     }
                 }
-                which == adaptiveAt -> trackDialog("Video", C.TRACK_TYPE_VIDEO)
+                which == adaptiveAt -> tracksDialog("Video", C.TRACK_TYPE_VIDEO)
             }
         }
     }
@@ -902,6 +1106,11 @@ class PlayerActivity : AppCompatActivity() {
                         codecName(f.sampleMimeType, f.codecs),
                         channelName(f.channelCount)
                     ).filter { it.isNotEmpty() }.joinToString(" · ")
+                } else if (type == C.TRACK_TYPE_VIDEO) {
+                    listOf(
+                        if (f.height > 0) "${f.height}p" else "Video ${items.size + 1}",
+                        codecName(f.sampleMimeType, f.codecs)
+                    ).filter { it.isNotEmpty() }.joinToString(" · ")
                 } else {
                     listOf(
                         langName(f.language).ifEmpty { "Subtitle ${items.size + 1}" },
@@ -910,7 +1119,7 @@ class PlayerActivity : AppCompatActivity() {
                 }
                 val extra = buildList {
                     if (!f.label.isNullOrEmpty() && f.label != langName(f.language)) add(f.label!!)
-                    if (type == C.TRACK_TYPE_AUDIO && f.bitrate > 0) add("${f.bitrate / 1000} kbps")
+                    if ((type == C.TRACK_TYPE_AUDIO || type == C.TRACK_TYPE_VIDEO) && f.bitrate > 0) add("${f.bitrate / 1000} kbps")
                     if (!ok) add("not supported on this device")
                 }.joinToString(" · ")
                 items.add(Triple(g, j, if (extra.isEmpty()) line1 else line1 + "\n" + extra))
@@ -962,7 +1171,26 @@ class PlayerActivity : AppCompatActivity() {
             say("No stream with supported audio. Playing without sound.")
             load(at)
         } else {
-            say("Couldn't play this title.")
+            val rv = pendingRevert
+            if (rv != null) {
+                // The stream we just switched to can't play: go back to the one that worked
+                val failedName = nameOf(dubVers.getOrNull(dubIdx))
+                pendingRevert = null
+                sources = rv.sources
+                subs = rv.subs
+                dubIdx = rv.dubIdx
+                detailPath = rv.detailPath
+                rebuildOrder()
+                oi = 0
+                si = order[0]
+                vi = 0
+                hideLoading()
+                notifyError("$failedName can't play on this device or is unavailable. Went back to the previous source.")
+                load(at)
+            } else {
+                hideLoading()
+                notifyError("Couldn't play this title. Try another provider from the Providers menu.")
+            }
         }
     }
 
@@ -1105,7 +1333,11 @@ class PlayerActivity : AppCompatActivity() {
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
-                if (isPlaying) info.visibility = View.GONE
+                if (isPlaying) {
+                    info.visibility = View.GONE
+                    hideLoading()
+                    pendingRevert = null   // the stream we switched to plays fine
+                }
             }
         })
 
