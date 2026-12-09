@@ -1,6 +1,5 @@
 package com.moviebox.app
 
-import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color
@@ -117,6 +116,9 @@ class PlayerActivity : AppCompatActivity() {
     // Set automatically after a hardware decoder failure. Kept separate from decoderMode so the
     // user's own choice is not overwritten; cleared when the user picks a decoder manually.
     private var fallbackSoftware = false
+    // Stream whose video plays but whose audio can't be decoded; used as a silent last resort
+    private var silentIdx = -1
+    private var silentMode = false
 
     private fun savePlayerPrefs() {
         getSharedPreferences("player_prefs", MODE_PRIVATE).edit()
@@ -347,6 +349,8 @@ class PlayerActivity : AppCompatActivity() {
     private fun rebuildOrder() {
         // A new source list gets a fresh decoder attempt
         fallbackSoftware = false
+        silentIdx = -1
+        silentMode = false
         // When HDR is off we strongly prefer ≤1080p
         val rank = { q: Int ->
             when {
@@ -423,37 +427,6 @@ class PlayerActivity : AppCompatActivity() {
             .setShowDisableOption(type == C.TRACK_TYPE_TEXT)
             .setAllowAdaptiveSelections(false)
             .build()
-            .show()
-    }
-
-    private fun offerExternal() {
-        AlertDialog.Builder(this)
-            .setTitle("Can't play this format")
-            .setMessage("The built-in player doesn't support this video. Open it in another player app (VLC, MX Player...)?")
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Open") { _, _ ->
-                val i = Intent(Intent.ACTION_VIEW)
-                    .setDataAndType(Uri.parse(sources[si].first), "video/*")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                i.putExtra("headers", arrayOf("Referer", "$base/", "Origin", base, "User-Agent", UA))
-                i.putExtra("title", title)
-                val chooser = Intent.createChooser(i, "Open with").apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(
-                        Intent.EXTRA_EXCLUDE_COMPONENTS,
-                        arrayOf(
-                            ComponentName(this@PlayerActivity, PlayerActivity::class.java),
-                            ComponentName(this@PlayerActivity, MainActivity::class.java)
-                        )
-                    )
-                }
-                try {
-                    startActivity(chooser)
-                    finish()
-                } catch (e: Exception) {
-                    Toast.makeText(this, "No other player app found", Toast.LENGTH_LONG).show()
-                }
-            }
             .show()
     }
 
@@ -847,7 +820,6 @@ class PlayerActivity : AppCompatActivity() {
             ?.filter { it.type == C.TRACK_TYPE_VIDEO }?.sumOf { it.length } ?: 0
         var adaptiveAt = -1
         if (videoTracks > 1) { adaptiveAt = labels.size; labels.add("Adaptive video tracks…") }
-        labels.add("Open in external player…")
         choiceDialog("Quality" + provSuffix(), labels, sel) { which ->
             when {
                 which < idxs.size -> {
@@ -858,11 +830,12 @@ class PlayerActivity : AppCompatActivity() {
                         vi = 0
                         busyRetries = 0
                         fallbackSoftware = false
+                        silentIdx = -1
+                        silentMode = false
                         load(player?.currentPosition ?: 0L)
                     }
                 }
                 which == adaptiveAt -> trackDialog("Video", C.TRACK_TYPE_VIDEO)
-                else -> offerExternal()
             }
         }
     }
@@ -981,9 +954,15 @@ class PlayerActivity : AppCompatActivity() {
             oi++; si = order[oi]; vi = 0
             say(msg)
             load(at)
+        } else if (silentIdx >= 0 && !silentMode) {
+            // No stream with working audio: play the first video that works, without sound
+            silentMode = true
+            oi = order.indexOf(silentIdx).coerceAtLeast(0)
+            si = order[oi]; vi = 0
+            say("No stream with supported audio. Playing without sound.")
+            load(at)
         } else {
             say("Couldn't play this title.")
-            offerExternal()
         }
     }
 
@@ -1052,7 +1031,6 @@ class PlayerActivity : AppCompatActivity() {
                 val vm = vGroups.firstOrNull()?.getTrackFormat(0)?.sampleMimeType?.substringAfter('/') ?: "?"
                 val am = aGroups.firstOrNull()?.getTrackFormat(0)?.sampleMimeType?.substringAfter('/') ?: "?"
                 val at = p.currentPosition
-                val lastOption = oi >= order.size - 1
                 playerView.post {
                     when {
                         // Software decoders can't do Dolby Vision either, so only retry for other codecs
@@ -1062,9 +1040,11 @@ class PlayerActivity : AppCompatActivity() {
                             load(at)
                         }
                         videoBad -> nextQuality(at, "Video codec ($vm) isn't supported on this device. Trying another stream…")
-                        audioBad && !lastOption ->
-                            nextQuality(at, "Audio codec ($am) isn't supported on this device. Trying another stream…")
-                        audioBad -> say("Audio codec ($am) isn't supported on this device — playing without sound")
+                        audioBad -> {
+                            if (silentIdx < 0) silentIdx = si
+                            if (silentMode) say("Audio codec ($am) isn't supported — playing without sound")
+                            else nextQuality(at, "Audio codec ($am) isn't supported on this device. Trying another stream…")
+                        }
                     }
                 }
             }
