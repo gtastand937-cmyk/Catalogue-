@@ -747,69 +747,75 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 @keyframes dlShimmer{0%{background-position:-240px 0}100%{background-position:240px 0}}
 @keyframes dlSpin{to{transform:rotate(360deg)}}
 @keyframes dlIndet{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
-#dlModal{position:fixed;inset:0;z-index:35;background:rgba(0,0,0,.86);backdrop-filter:blur(8px);display:none}
+#dlModal{position:fixed;inset:0;z-index:35;background:#000;display:none}
 #dlModal.open{display:block}
-#dlModal .dls{display:flex;flex-direction:column;width:100%;height:100%;max-width:640px;margin:0 auto;background:var(--ink);animation:dlUp .28s ease-out;
-  padding-top:env(safe-area-inset-top,0px)}
-@media(min-width:700px){#dlModal .dls{height:min(92vh,860px);margin-top:4vh;border-radius:22px;border:1px solid var(--gold-dim);box-shadow:0 30px 80px rgba(0,0,0,.7);overflow:hidden}}
-.dls-head{display:flex;align-items:center;gap:12px;padding:14px 16px 12px;border-bottom:1px solid var(--line);background:linear-gradient(180deg,#14110b,var(--ink))}
-.dls-back{flex:none;width:40px;height:40px;border-radius:50%;border:1px solid var(--gold-dim);background:var(--ink2);color:var(--gold-hi);font-size:24px;line-height:1;display:grid;place-items:center}
-.dls-ht{min-width:0}
-.dls-ht small{display:block;font-size:10.5px;letter-spacing:.16em;color:var(--gold);font-weight:800}
-.dls-ht h3{margin:2px 0 0;font-size:17px;line-height:1.25;color:#fff;font-weight:800;word-break:break-word}
-.dls-ht p{margin:2px 0 0;font-size:12px;color:var(--mu)}
-.dls-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 16px 18px;-webkit-overflow-scrolling:touch}
-.dls-scroll section{margin-top:18px}
-.dls-sh{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:9px}
-.dls-sh h4{margin:0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:var(--gold-hi);font-weight:800}
-.dls-sh span{font-size:11.5px;color:var(--mu)}
-.dls-filter{width:100%;box-sizing:border-box;margin-bottom:9px;padding:11px 13px;border-radius:12px;border:1px solid var(--gold-dim);background:var(--ink2);color:#fff;font-size:13px;outline:0}
-.dls-filter:focus{border-color:var(--gold);box-shadow:0 0 0 3px rgba(212,175,55,.14)}
+#dlModal .dls{display:flex;flex-direction:column;width:100%;height:100%;max-width:640px;margin:0 auto;background:#000;animation:dlUp .24s ease-out;padding-top:env(safe-area-inset-top,0px)}
+@media(min-width:700px){#dlModal{background:rgba(0,0,0,.88)}#dlModal .dls{height:min(92vh,860px);margin-top:4vh;border-radius:24px;border:1px solid rgba(255,255,255,.08);overflow:hidden}}
+.dls-head{display:flex;align-items:flex-start;gap:12px;padding:16px 18px 12px}
+.dls-ht{min-width:0;flex:1}
+.dls-ht h3{margin:0;font-size:19px;line-height:1.25;color:#fff;font-weight:750;word-break:break-word}
+.dls-ht p{margin:3px 0 0;font-size:12.5px;color:#8c8880}
+.dls-x{flex:none;width:36px;height:36px;border-radius:50%;border:0;background:#161616;color:#d6d1c4;font-size:15px;display:grid;place-items:center}
+.dls-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:2px 14px 18px;display:flex;flex-direction:column;gap:12px;-webkit-overflow-scrolling:touch}
+.dls-sec{background:#0d0d0d;border:1px solid rgba(255,255,255,.07);border-radius:20px;padding:14px;flex:none}
+.dls-sh{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.dls-sh h4{margin:0;font-size:15px;font-weight:750;color:#fff}
+.dls-sh span{font-size:12px;color:#8c8880;text-align:right}
+.dls-lbl{font-size:12px;color:#8c8880;margin:14px 0 8px}
+.dls-chips{display:flex;flex-wrap:wrap;gap:8px}
+.dls-chips.scrolly{max-height:128px;overflow-y:auto;overscroll-behavior:contain}
+.dls-chip{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:0;padding:7px 12px;border-radius:13px;border:1px solid rgba(255,255,255,.12);background:#151515;color:#fff;font:inherit;text-align:left}
+.dls-chip b{font-size:13px;font-weight:700;line-height:1.25}
+.dls-chip small{font-size:10.5px;color:#8c8880;line-height:1.3}
+.dls-chip.dim{opacity:.55}
+.dls-chip.sel{border:1.5px solid var(--gold);padding:6.5px 11.5px;background:rgba(212,175,55,.1)}
+.dls-chip.sel b{color:var(--gold-hi)}
 .dls-list{display:grid;gap:9px}
-.dls-list.scrolly{max-height:min(44vh,360px);overflow-y:auto;padding-right:2px;overscroll-behavior:contain}
-.dls-card{display:block;width:100%;text-align:left;font:inherit;color:#fff;padding:12px 13px;border-radius:15px;background:var(--ink3);border:1px solid rgba(255,255,255,.12);transition:border-color .15s,background .15s,transform .1s}
-.dls-card:active{transform:scale(.99)}
-.dls-card.sel{border:1.5px solid var(--gold);background:linear-gradient(145deg,rgba(212,175,55,.16),rgba(212,175,55,.05));box-shadow:0 0 0 3px rgba(212,175,55,.10)}
-.dls-card[disabled]{opacity:.55}
-.dls-row{display:flex;align-items:flex-start;gap:11px}
-.dls-rad{flex:none;width:19px;height:19px;border-radius:50%;border:2px solid rgba(255,255,255,.35);margin-top:2px;position:relative}
-.dls-card.sel .dls-rad{border-color:var(--gold)}
-.dls-card.sel .dls-rad::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--gold)}
-.dls-main{flex:1;min-width:0}
-.dls-name{font-size:14px;font-weight:700;line-height:1.35;word-break:break-word;color:#fff}
-.dls-card.sel .dls-name{color:var(--gold-hi)}
-.dls-sub{font-size:12px;color:var(--mu);margin-top:3px;line-height:1.4;word-break:break-word}
-.dls-pill{flex:none;align-self:flex-start;font-size:10.5px;font-weight:800;padding:4px 9px;border-radius:999px;border:1px solid rgba(255,255,255,.18);color:#c9c2b2;white-space:nowrap}
-.dls-pill.ok{color:var(--ok);border-color:rgba(143,209,158,.4)}
-.dls-pill.bad{color:var(--bad);border-color:rgba(255,155,143,.4)}
-.dls-pill.wait{color:var(--gold-hi);border-color:var(--gold-dim)}
-.dls-badges{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0 0 30px}
-.dls-b{font-size:11px;font-weight:700;padding:3px 9px;border-radius:8px;background:rgba(255,255,255,.07);color:#ddd6c6;border:1px solid rgba(255,255,255,.1)}
-.dls-b.g{background:rgba(212,175,55,.14);color:var(--gold-hi);border-color:var(--gold-dim)}
-.dls-meta{margin:7px 0 0 30px;font-size:11.5px;color:var(--mu);line-height:1.5;word-break:break-word}
-.dls-meta b{color:#cfc7b4;font-weight:700}
-.dls-av{margin:7px 0 0 30px;font-size:11.5px;font-weight:700}
-.dls-av.ok{color:var(--ok)}.dls-av.bad{color:var(--bad)}
-.dls-note{padding:12px 14px;border-radius:13px;border:1px dashed rgba(255,255,255,.2);color:var(--mu);font-size:12.5px;line-height:1.5}
-.dls-note.err{border-color:rgba(255,155,143,.5);color:var(--bad)}
-.dls-note button{margin-top:9px;display:block;padding:9px 14px;border-radius:10px;border:1px solid var(--gold);background:transparent;color:var(--gold-hi);font-weight:800;font-size:12.5px}
-.dls-skel{height:74px;border-radius:15px;border:1px solid rgba(255,255,255,.06);background:linear-gradient(90deg,#14110b 0,#211c10 50%,#14110b 100%);background-size:480px 100%;animation:dlShimmer 1.2s linear infinite}
-.dls-spin{display:inline-block;width:13px;height:13px;border-radius:50%;border:2px solid rgba(212,175,55,.3);border-top-color:var(--gold);animation:dlSpin .8s linear infinite;vertical-align:-2px;margin-right:6px}
+.dls-card{display:flex;align-items:flex-start;gap:12px;width:100%;text-align:left;font:inherit;color:#fff;padding:13px;border-radius:16px;background:#141414;border:1px solid rgba(255,255,255,.08)}
+.dls-card:active{transform:scale(.995)}
+.dls-card.sel{border:1.5px solid var(--gold);padding:12.5px;background:rgba(212,175,55,.09)}
+.dls-card.off{opacity:.6}
+.dls-rad{flex:none;width:19px;height:19px;border-radius:50%;border:2px solid rgba(255,255,255,.3);margin-top:1px;position:relative}
+.sel>.dls-rad{border-color:var(--gold)}
+.sel>.dls-rad::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--gold)}
+.dls-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}
+.dls-name{font-size:13.5px;font-weight:650;line-height:1.35;word-break:break-word;color:#fff}
+.dls-name.unk{color:#8c8880;font-weight:500}
+.sel .dls-name{color:var(--gold-hi)}
+.dls-badges{display:flex;flex-wrap:wrap;gap:6px}
+.dls-b{font-size:11px;font-weight:700;padding:3px 9px;border-radius:8px;background:rgba(255,255,255,.07);color:#dcd6c8}
+.dls-b.g{background:rgba(212,175,55,.15);color:var(--gold-hi)}
+.dls-sub{font-size:12px;color:#8c8880;line-height:1.4;word-break:break-word}
+.dls-av{font-size:11.5px;font-weight:650}
+.dls-av.ok{color:var(--ok)}.dls-av.no{color:#8c8880;font-weight:500}
+.dls-opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;color:#fff;padding:11px 12px;border-radius:14px;background:#141414;border:1px solid rgba(255,255,255,.08)}
+.dls-opt.sel{border:1.5px solid var(--gold);padding:10.5px 11.5px;background:rgba(212,175,55,.09)}
+.dls-opt .dls-main{gap:2px}.dls-opt .dls-rad{margin-top:0}
+.dls-kv{display:grid;grid-template-columns:1fr 1fr;gap:12px 14px}
+.dls-kv div{min-width:0}.dls-kv .wide{grid-column:1/-1}
+.dls-kv small{display:block;font-size:11.5px;color:#8c8880;margin-bottom:2px}
+.dls-kv span{display:block;font-size:13px;color:#fff;font-weight:600;line-height:1.35;word-break:break-word}
+.dls-kv span.unk{color:#8c8880;font-weight:500}
+.dls-fine{margin-top:10px;font-size:11.5px;color:#8c8880;line-height:1.45}
+.dls-note{padding:12px 14px;border-radius:14px;border:1px dashed rgba(255,255,255,.16);color:#a29e94;font-size:12.5px;line-height:1.5}
+.dls-note small{display:block;margin-top:4px;font-size:11.5px;color:#8c8880;word-break:break-word}
+.dls-note.err{border-color:rgba(255,155,143,.45);color:var(--bad)}
+.dls-note.err b{color:#fff}
+.dls-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.dls-note button{padding:8px 13px;border-radius:10px;border:1px solid var(--gold-dim);background:transparent;color:var(--gold-hi);font-weight:700;font-size:12px}
+.dls-note>button{margin-top:10px;display:block}
+.dls-skel{height:76px;border-radius:16px;background:linear-gradient(90deg,#111 0,#1c1a14 50%,#111 100%);background-size:480px 100%;animation:dlShimmer 1.2s linear infinite}
+.dls-skel+.dls-skel{margin-top:9px}.dls-skel.s{height:52px}
+.dls-spin{display:inline-block;width:12px;height:12px;border-radius:50%;border:2px solid rgba(212,175,55,.3);border-top-color:var(--gold);animation:dlSpin .8s linear infinite;vertical-align:-2px;margin-right:6px}
 .dls-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:8px}
-.dls-seg button{padding:11px 8px;border-radius:12px;border:1px solid rgba(255,255,255,.15);background:var(--ink3);color:#e9e2d0;font-weight:700;font-size:13px}
-.dls-seg button.sel{border:1.5px solid var(--gold);color:var(--gold-hi);background:rgba(212,175,55,.12)}
-.dls-foot{border-top:1px solid var(--gold-dim);background:linear-gradient(0deg,#0d0b07,#12100a);padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
-.dls-sum{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin-bottom:12px}
-.dls-sum div{min-width:0}
-.dls-sum small{display:block;font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:#8d8575;font-weight:800}
-.dls-sum span{display:block;font-size:12.5px;color:#fff;font-weight:600;word-break:break-word;line-height:1.3}
-.dls-sum .wide{grid-column:1/-1}
-.dls-sum span.mu{color:var(--mu);font-weight:500}
-#dlModal .dlbtns{display:grid;grid-template-columns:1fr 1.7fr;gap:10px;margin-top:0}
-#dlModal .dlbtns button{padding:14px 10px;border-radius:14px;font-size:14px;font-weight:800}
-#dlCancel{background:transparent;border:1px solid rgba(255,255,255,.28);color:#e9e2d0}
-#dlGo{background:var(--gold-grad);border:0;color:#17120a;box-shadow:0 8px 22px rgba(212,175,55,.25)}
-#dlGo[disabled]{opacity:.38;box-shadow:none}
+.dls-seg button{padding:10px 8px;border-radius:14px;border:1px solid rgba(255,255,255,.12);background:#141414;color:#e9e2d0;font-weight:700;font-size:13px;display:flex;flex-direction:column;gap:1px;align-items:center}
+.dls-seg button small{font-size:11px;font-weight:500;color:#8c8880}
+.dls-seg button.sel{border:1.5px solid var(--gold);color:var(--gold-hi);background:rgba(212,175,55,.1)}
+.dls-foot{border-top:1px solid rgba(255,255,255,.08);background:#000;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px))}
+.dls-sum{display:flex;flex-direction:column;gap:2px;margin-bottom:10px;font-size:12.5px;line-height:1.4;color:#fff;min-height:35px}
+.dls-sum b{font-weight:650;word-break:break-word}.dls-sum .mu{color:#8c8880}
+#dlGo{width:100%;padding:15px 10px;border-radius:16px;font-size:15px;font-weight:800;background:var(--gold-grad);border:0;color:#17120a;box-shadow:0 8px 22px rgba(212,175,55,.22)}
+#dlGo[disabled]{opacity:.35;box-shadow:none}
 .uhd-toast{position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:88vw;background:#0d0b07;color:var(--gold-hi);border:1px solid var(--gold);padding:11px 18px;border-radius:14px;z-index:99999;font:600 13.5px/1.4 system-ui;text-align:center;animation:dlUp .2s ease-out}
 .uhd-toast.err{color:var(--bad);border-color:rgba(255,155,143,.6)}
 #uhdConfirm{position:fixed;inset:0;z-index:99998;background:rgba(0,0,0,.8);display:grid;place-items:center;padding:24px}
@@ -982,38 +988,31 @@ body{padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 <div id="dlModal" role="dialog" aria-modal="true" aria-label="Download options">
   <div class="dls">
     <div class="dls-head">
-      <button id="dlCancelX" class="dls-back" aria-label="Close download options">‹</button>
-      <div class="dls-ht"><small>DOWNLOAD</small><h3 id="dlTitle">Download options</h3><p id="dlSub2"></p></div>
+      <div class="dls-ht"><h3 id="dlTitle">Download</h3><p id="dlSub2"></p></div>
+      <button id="dlCancelX" class="dls-x" aria-label="Close download options">✕</button>
     </div>
     <div class="dls-scroll" id="dlScroll">
-      <section id="dlScopeWrap" hidden>
-        <div class="dls-sh"><h4>What to download</h4></div>
-        <div id="dlScope" class="dls-seg"></div>
+      <div id="dlScopeWrap" hidden><div id="dlScope" class="dls-seg"></div></div>
+      <section class="dls-sec">
+        <div class="dls-sh"><h4>Provider &amp; language</h4><span id="dlProvCount"></span></div>
+        <div id="dlProv"></div>
       </section>
-      <section>
-        <div class="dls-sh"><h4>1 · Provider &amp; language</h4><span id="dlProvCount"></span></div>
-        <input id="dlProvFilter" class="dls-filter" type="search" placeholder="Filter providers or languages" hidden>
-        <div id="dlProv" class="dls-list"></div>
-      </section>
-      <section>
-        <div class="dls-sh"><h4>2 · Quality &amp; stream</h4><span id="dlStreamCount"></span></div>
+      <section class="dls-sec">
+        <div class="dls-sh"><h4>Available streams</h4><span id="dlStreamCount"></span></div>
         <div id="dlStreams" class="dls-list"></div>
       </section>
-      <section>
-        <div class="dls-sh"><h4>3 · File format</h4></div>
+      <section class="dls-sec">
+        <div class="dls-sh"><h4>Video &amp; audio details</h4></div>
         <div id="dlFmtBox"></div>
       </section>
-      <section>
-        <div class="dls-sh"><h4>4 · Subtitles</h4><span id="dlSubCount"></span></div>
+      <section class="dls-sec">
+        <div class="dls-sh"><h4>Subtitles</h4><span id="dlSubCount"></span></div>
         <div id="dlSubs" class="dls-list"></div>
       </section>
     </div>
     <div class="dls-foot">
       <div id="dlSummary" class="dls-sum"></div>
-      <div class="dlbtns">
-        <button id="dlCancel">Cancel</button>
-        <button id="dlGo" disabled>Download</button>
-      </div>
+      <button id="dlGo" disabled>Download</button>
     </div>
   </div>
 </div>
@@ -2337,12 +2336,12 @@ async function requestPlay(v,withEpisode,se,ep,isDl){
           eps=Array.isArray(det.episodes)?det.episodes:[];
         }
       }
-      if(!eps.length)return null;
+      if(!eps.length){LAST_CASTLE_ERR="Castle: no episodes in the details response";window.DLN&&DLN.diag("castle","detail","missing required field: episodes",det);return null}
       let epObj=eps[0];
       if(ep>0){
         epObj=eps.find(e=>Number(e.number)===Number(ep))||eps[Number(ep)-1]||eps[0];
       }
-      if(!epObj?.id)return null;
+      if(!epObj?.id){LAST_CASTLE_ERR="Castle: episode has no id";window.DLN&&DLN.diag("castle","detail","missing required field: episode.id",epObj);return null}
       const epId=String(epObj.id);
       const url=`${CASTLE_API}/film-api/v2.0.1/movie/getVideo2?clientType=${CASTLE_CT}&packageName=${CASTLE_PKG}&channel=${CASTLE_CH}&lang=${CASTLE_LANG}`;
       const results=await Promise.allSettled(["3","2","1"].map(res=>{
@@ -2351,14 +2350,16 @@ async function requestPlay(v,withEpisode,se,ep,isDl){
         return castlePost(url,body).then(envV=>({res,v:envV?.data?.data??envV?.data??{}}));
       }));
       const seenU=new Set(),streams=[];
+      const why=[];
       for(const r of results){
-        if(r.status!=="fulfilled")continue;
+        if(r.status!=="fulfilled"){const m=String(r.reason&&r.reason.message||r.reason).slice(0,80);why.push("a quality request failed: "+m);window.DLN&&DLN.diag("castle","stream","getVideo2 request rejected",m);continue}
         const u=r.value.v?.videoUrl;
-        if(!u||r.value.v?.permissionDenied===true||seenU.has(u))continue;
+        if(!u||r.value.v?.permissionDenied===true){why.push("res "+r.value.res+(r.value.v?.permissionDenied===true?": permission denied":": no videoUrl"));window.DLN&&DLN.diag("castle","stream","no usable videoUrl for resolution tier "+r.value.res,r.value.v);continue}
+        if(seenU.has(u))continue;
         seenU.add(u);
-        streams.push({url:u,format:/\.m3u8(\?|#|$)/i.test(u)?"M3U8":"MP4",resolutions:String(CASTLE_QNUM[r.value.res]||720),size:0});
+        streams.push({url:u,format:/\.m3u8(\?|#|$)/i.test(u)?"M3U8":"MP4",resolutions:String(CASTLE_QNUM[r.value.res]||720),size:0,_raw:window.DLN?DLN.trim(r.value.v):undefined});
       }
-      if(!streams.length)LAST_CASTLE_ERR="Castle: 0 playable links";
+      if(!streams.length)LAST_CASTLE_ERR="Castle: 0 playable links"+(why.length?" ("+why.join("; ")+")":"");
       return streams.length?{code:0,data:{hasResource:true,streams}}:null;
     }catch(e){LAST_CASTLE_ERR="Castle: "+(e?.message||"failed");return null}
   }
@@ -2760,39 +2761,293 @@ $("#dlList").onclick=async e=>{
 };
 
 // ---------- download selection sheet ----------
+// requestPlay() / getCaps() / resolveProviderForTitle() are untouched. DLN below only READS whatever a
+// provider returned and converts it into one common record, so no provider (Castle included) is the template.
+var DL_DIAG=window.__DL_DIAG=window.__DL_DIAG||[];
+var DLN=(function(){
+  const HTTP=/^https?:\/\//i;
+  const first=(o,keys)=>{if(!o||typeof o!=="object")return undefined;for(const k of keys){const v=o[k];if(v!=null&&v!==""&&!(Array.isArray(v)&&!v.length))return v}return undefined};
+  const str=v=>(v==null||typeof v==="object")?"":String(v).replace(/\s+/g," ").trim();
+  const absu=u=>{u=str(u);return u.startsWith("//")?"https:"+u:u};
+  const URL_KEYS=["url","link","src","source","resourceLink","videoUrl","video_url","streamUrl","stream_url","playUrl","play_url","downloadUrl","download_url","uri","href","file","path"];
+  const LIST_KEYS=["streams","hls","dash","sources","list","links","urls","files","videos","qualities","variants","results","items","playlist"];
+  const SIZE_KEYS=["size","fileSize","filesize","file_size","videoSize","video_size","contentLength","content_length","bytes"];
+  const LOCK_KEYS=["vipLocked","locked","isLocked","requiresVip","vipOnly","permissionDenied"];
+  const SUB_KEYS=["subs","subtitles","subtitle","subtitleList","subtitle_list","subtitleTracks","captions","caption","textTracks","text_tracks","tracks"];
+  const SUB_ONE=["subtitleUrl","subtitle_url","srtUrl","vttUrl","srt","vtt"];
+
+  // ---- diagnostics: structure only (key names, types, lengths) — never URL values or tokens ----
+  function shape(o,d){
+    d=d==null?3:d;
+    if(o==null)return String(o);
+    if(Array.isArray(o))return o.length?"["+o.length+"× "+(d>0?shape(o[0],d-1):"…")+"]":"[]";
+    if(typeof o==="object"){if(d<=0)return "{…}";const ks=Object.keys(o);return "{"+ks.slice(0,24).map(k=>k+":"+shape(o[k],d-1)).join(", ")+(ks.length>24?", …+"+(ks.length-24):"")+"}"}
+    return typeof o==="string"?"str("+o.length+")":typeof o;
+  }
+  function diag(pid,stage,msg,data){
+    const sh=data===undefined?"":(typeof data==="string"?data:shape(data));
+    DL_DIAG.push({t:Date.now(),pid:String(pid),stage,msg,shape:sh});if(DL_DIAG.length>400)DL_DIAG.shift();
+    const line="[UHD-DL]["+pid+"]["+stage+"] "+msg+(sh?" :: "+sh:"");
+    try{console.warn(line)}catch(_){}
+    try{if(Array.isArray(LOG))LOG.push(line)}catch(_){}
+  }
+  function dump(n){return DL_DIAG.slice(-(n||80)).map(d=>new Date(d.t).toISOString().slice(11,19)+" ["+d.pid+"] "+d.stage+": "+d.msg+(d.shape?" :: "+d.shape:"")).join("\n")}
+  // Keeps provider-specific data without keeping huge payloads
+  function trim(o,d){
+    d=d==null?4:d;
+    if(o==null||typeof o!=="object")return typeof o==="string"&&o.length>400?o.slice(0,400):o;
+    if(d<=0)return undefined;
+    if(Array.isArray(o))return o.slice(0,30).map(x=>trim(x,d-1)).filter(x=>x!==undefined);
+    const r={};Object.keys(o).slice(0,40).forEach(k=>{const v=trim(o[k],d-1);if(v!==undefined)r[k]=v});return r;
+  }
+
+  // ---- provider identity ----
+  const PN={castle:"Castle",web:"MovieBox",mobile:"MovieBox Mobile",showbox:"Showbox","4khdhub":"4KHDHub"};
+  const nameOf=v=>!v?"Provider":(v.pname||PN[v.provider]||(v.provider==="vega"?(String(v.lang||"").split(" (Vega)")[0]||"Provider"):(v.provider?v.provider[0].toUpperCase()+v.provider.slice(1):"Provider")));
+  const idOf=v=>!v?"?":(v.provider==="vega"?"vega:"+(v.pkey||v.vegaKey||nameOf(v)):(v.provider||"?"));
+  function langOf(v){
+    let l=String(v&&v.lang||"").trim();if(!l)return "";
+    if(v.provider==="vega"){const i=l.indexOf(" · ");l=i>=0?l.slice(i+3).trim():""}
+    else l=l.replace(/\s*\((Castle|MovieBox|Vega)\)\s*$/i,"").trim();
+    return /^(unknown|und|n\/a)$/i.test(l)?"":l;
+  }
+  // The engine keeps one "last error" string per provider; only use it if it belongs to this provider.
+  function lastErr(v){
+    try{
+      switch(v&&v.provider){
+        case "castle":return LAST_CASTLE_ERR||"";
+        case "mobile":return LAST_MOB_ERR||"";
+        case "web":return LAST_WEB_ERR||"";
+        case "showbox":return LAST_SB_ERR||"";
+        case "4khdhub":return LAST_4K_ERR||"";
+        case "vega":{const e=String(LAST_VEGA_ERR||"");return e.startsWith(nameOf(v)+":")?e:""}
+      }
+    }catch(_){}
+    return "";
+  }
+
+  // ---- field readers (tolerate different property names) ----
+  const snap=n=>{n=+n;if(!(n>=140&&n<=4400))return 0;return n>=2000?2160:n>=1300?1440:n>=1000?1080:n>=650?720:n>=500?576:n>=420?480:n>=300?360:n>=200?240:144};
+  const fromWH=(w,h)=>w>=3400||h>=2000?2160:w>=2400||h>=1300?1440:w>=1800||h>=1000?1080:w>=1200||h>=680?720:w>=700||h>=460?480:h>=300?360:h;
+  function heightOf(){
+    for(let i=0;i<arguments.length;i++){
+      const t=arguments[i];if(t==null||t==="")continue;
+      if(typeof t==="number"){const n=snap(t);if(n)return n;continue}
+      if(typeof t==="object")continue;
+      const s=String(t);
+      if(/^[\d\s,;|\/]+$/.test(s)){const m=Math.max(0,...s.split(/[\s,;|\/]+/).map(snap));if(m)return m;continue}
+      let m=/(\d{3,4})\s*[x×]\s*(\d{3,4})/i.exec(s);if(m)return fromWH(+m[1],+m[2]);
+      m=/(?<![0-9])(4320|2160|1440|1080|720|576|540|480|360|240)\s*[pi](?![a-z0-9])/i.exec(s);if(m)return +m[1];
+      if(/(?<![a-z0-9])(4k|uhd)(?![a-z0-9])/i.test(s))return 2160;
+      m=/(?<![0-9])(2160|1440|1080|720|480|360)(?![0-9])/.exec(s);if(m)return +m[1];
+    }
+    return 0;
+  }
+  const qLabel=h=>h>=4320?"4320p · 8K":h>=2160?"2160p · 4K UHD":h>=1440?"1440p · QHD":h>=1080?"1080p · Full HD":h>=720?"720p · HD":h>=480?"480p · SD":h>0?h+"p":"";
+  function sizeOf(o){
+    const v=first(o,SIZE_KEYS);if(v==null)return {bytes:0,text:""};
+    if(typeof v==="number"||/^\d+$/.test(String(v)))return {bytes:+v>0?+v:0,text:""};
+    const s=str(v),m=/(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB|GiB|MiB|KiB)/i.exec(s);
+    if(!m)return {bytes:0,text:""};
+    const u=m[2].toUpperCase().replace("IB","B"),n=parseFloat(m[1].replace(",","."));
+    return {bytes:Math.round(n*({KB:1024,MB:1048576,GB:1073741824,TB:1099511627776}[u])),text:m[1]+" "+u};
+  }
+  const VEXT=/^(mkv|mp4|m4v|webm|avi|mov|ts|flv|wmv|mpg|mpeg|3gp)$/i;
+  const extFrom=s=>{const m=/\.([a-z0-9]{2,5})(?:$|[?#])/i.exec(String(s||""));return m?m[1].toLowerCase():""};
+  function extOf(x,file,url){
+    let e=x.extGuessed?"":str(first(x,["ext","extension","fileType","file_type"])).replace(/^\./,"").toLowerCase();
+    if(VEXT.test(e))return e;
+    e=extFrom(file);if(VEXT.test(e))return e;
+    let p="";try{p=new URL(url).pathname}catch(_){}
+    e=extFrom(p);if(VEXT.test(e))return e;
+    const f=str(first(x,["container","format","mimeType","mime","type"])).toLowerCase();
+    if(/matroska|mkv/.test(f))return "mkv";if(/mp4/.test(f))return "mp4";if(/webm/.test(f))return "webm";if(/quicktime/.test(f))return "mov";
+    return "";
+  }
+  function kindOf(x,url){
+    const f=str(first(x,["format","type","mimeType","mime","protocol"])).toLowerCase(),u=url.split("?")[0].split("#")[0].toLowerCase();
+    if(x._kind==="hls"||/hls|m3u8|mpegurl/.test(f)||u.endsWith(".m3u8"))return "hls";
+    if(x._kind==="dash"||/dash|mpd/.test(f)||u.endsWith(".mpd"))return "dash";
+    if(f==="ss"||/smooth/.test(f)||u.endsWith(".ism")||u.includes(".ism/"))return "ism";
+    return "file";
+  }
+  function fileFromUrl(u){
+    try{
+      const a=new URL(u),cd=/filename\*?=(?:UTF-8'')?["']?([^"';&]+)/i.exec(a.searchParams.get("response-content-disposition")||"");
+      let s=cd?cd[1]:(a.searchParams.get("filename")||a.searchParams.get("fn")||a.pathname.split("/").filter(Boolean).pop()||"");
+      s=decodeURIComponent(s);return /\.[a-z0-9]{2,5}$/i.test(s)?s:"";
+    }catch(_){return ""}
+  }
+  const VT=[[/dolby[\s._-]?vision|(?<![a-z])(dv|dovi)(?![a-z])/i,"Dolby Vision"],[/hdr10\+|hdr10plus/i,"HDR10+"],[/(?<![a-z])hdr(10)?(?![a-z+])/i,"HDR"],[/imax/i,"IMAX"],[/remux/i,"REMUX"],[/blu-?ray|bdrip|brrip/i,"BluRay"],[/web-?dl/i,"WEB-DL"],[/webrip/i,"WEBRip"],[/10[\s._-]?bit/i,"10-bit"],[/hevc|x\.?265|h\.?265/i,"HEVC"],[/x\.?264|h\.?264|(?<![a-z])avc(?![a-z])/i,"H.264"],[/(?<![a-z])av1(?![a-z0-9])/i,"AV1"]];
+  const AT=[[/atmos/i,"Dolby Atmos"],[/ddp|dd\+|e-?ac-?3/i,"Dolby Digital+"],[/(?<![a-z])dd[\s._]?[257]\.[01]|(?<![a-z])ac-?3(?![a-z])/i,"Dolby Digital"],[/truehd/i,"TrueHD"],[/dts[\s._-]?(hd|x)|(?<![a-z])dts(?![a-z])/i,"DTS"],[/(?<![a-z])aac(?![a-z])/i,"AAC"],[/flac/i,"FLAC"],[/(?<![a-z])opus(?![a-z])/i,"Opus"]];
+  const LANGS=["Hindi","English","Tamil","Telugu","Malayalam","Kannada","Bengali","Punjabi","Marathi","Gujarati","Urdu","Korean","Japanese","Chinese","Spanish","French","German","Russian","Italian","Thai","Turkish","Arabic","Portuguese","Indonesian"];
+  function infoFromName(text){
+    const t=String(text||""),video=[],audio=[],langs=[];
+    VT.forEach(([re,l])=>{if(re.test(t)&&!video.includes(l))video.push(l)});
+    AT.forEach(([re,l])=>{if(re.test(t)&&!audio.includes(l))audio.push(l)});
+    const ch=/(?<![0-9])(7\.1|5\.1|2\.0)(?![0-9])/.exec(t);if(ch)audio.push(ch[1]+" ch");
+    LANGS.forEach(l=>{if(new RegExp("(?<![a-z])"+l+"(?![a-z])","i").test(t))langs.push(l)});
+    if(/dual[\s._-]?audio/i.test(t))langs.push("Dual Audio");if(/multi[\s._-]?audio/i.test(t))langs.push("Multi Audio");
+    return {video,audio,langs};
+  }
+  const AUD_TAG=/^(Dolby Atmos|Dolby Digital\+?|TrueHD|DTS|AAC|FLAC|Opus|[257]\.[01] ch)$/;
+  function audioOf(x){
+    const out=[],add=v=>{const s=str(v);if(s&&!/^(und|unknown|n\/a|none|null)$/i.test(s)&&!out.some(o=>o.toLowerCase()===s.toLowerCase()))out.push(s)};
+    const walk=v=>{if(Array.isArray(v))v.forEach(walk);else if(v&&typeof v==="object")add(first(v,["language","lang","lanName","languageName","name","label","title","code"]));else if(typeof v==="string")v.split(/\s*(?:,|\/|&|\||\+)\s*/).forEach(add)};
+    walk(first(x,["audioTracks","audio_tracks","audios","audioLanguages","audio_languages","audioLangs","audioLanguage","audio_language","audioLang","audio","dubs","dub"]));
+    if(!out.length)walk(first(x,["langs","languages","language","lang","lanName","languageName"]));
+    return out;
+  }
+
+  // ---- subtitles ----
+  function subFmt(u,o){
+    const f=(str(first(o,["format","ext","type","mimeType"]))+" "+extFrom(u.split("?")[0])).toLowerCase();
+    const m=/(vtt|srt|ass|ssa|ttml|dfxp|sub)/.exec(f);return m?m[1].toUpperCase():"";
+  }
+  function subsOf(x,from){
+    const out=[],seen=new Set();
+    const push=(s,hintLang)=>{
+      const o=(s&&typeof s==="object")?s:{};
+      let u=typeof s==="string"?s:str(first(o,["url","uri","file","src","link","path","downloadUrl","subtitleUrl","subtitle_url"]));
+      u=absu(u);if(!HTTP.test(u)||seen.has(u))return;seen.add(u);
+      if(o.kind&&!/subtitle|caption/i.test(String(o.kind)))return;
+      let lang=str(first(o,["lang","language","lan","lanCode","languageCode","language_code","code","srclang","iso","abbreviate","locale"]))||str(hintLang);
+      if(/^(und|unknown)$/i.test(lang))lang="";
+      const label=str(first(o,["label","name","title","lanName","languageName","language_name","displayName"]))||lang;
+      out.push({url:u,lang,label,fmt:subFmt(u,o),from:from||"stream"});
+    };
+    const walk=(v,d,hint)=>{
+      if(v==null||d>3)return;
+      if(typeof v==="string"){push(v,hint);return}
+      if(Array.isArray(v)){v.forEach(e=>walk(e,d+1,hint));return}
+      if(typeof v!=="object")return;
+      if(first(v,["url","uri","file","src","link","downloadUrl"])&&typeof first(v,["url","uri","file","src","link","downloadUrl"])==="string"){push(v,hint);return}
+      Object.keys(v).forEach(k=>{const e=v[k];if(typeof e==="string"&&HTTP.test(e))push(e,k);else if(e&&typeof e==="object")walk(e,d+1,k)});
+    };
+    const scan=o=>{if(!o||typeof o!=="object")return;SUB_KEYS.forEach(k=>{if(o[k]!=null)walk(o[k],0,"")});SUB_ONE.forEach(k=>{if(typeof o[k]==="string")push(o[k],"")})};
+    scan(x);scan(x&&x._raw);
+    return out;
+  }
+
+  // ---- response -> flat list of raw entries (one URL, many URLs, quality lists, language-grouped sources, hls/dash arrays) ----
+  function collect(r){
+    const found=[],root=(r&&typeof r==="object"&&!Array.isArray(r)&&r.data!=null)?r.data:r;
+    const INH=["lang","language","lanName","languageName","audio","audioLanguage","server","name","title","headers"];
+    const visit=(node,inh,depth,hint)=>{
+      if(node==null||depth>5)return;
+      if(typeof node==="string"){const u=absu(node);if(HTTP.test(u))found.push(Object.assign({},inh,{url:u,_kind:hint}));return}
+      if(Array.isArray(node)){node.forEach(n=>visit(n,inh,depth+1,hint));return}
+      if(typeof node!=="object")return;
+      const u=first(node,URL_KEYS);
+      if(typeof u==="string"&&HTTP.test(absu(u))){found.push(Object.assign({},inh,node,{url:absu(u),_kind:hint}));return}
+      const next=Object.assign({},inh);
+      INH.forEach(k=>{if(node[k]!=null&&node[k]!==""&&next[k]==null)next[k]=node[k]});
+      SUB_KEYS.forEach(k=>{if(node[k]!=null&&next[k]==null&&!LIST_KEYS.includes(k))next[k]=node[k]});
+      LIST_KEYS.forEach(k=>{
+        const c=node[k];if(c==null)return;
+        const h=k==="hls"?"hls":k==="dash"?"dash":hint;
+        if(c&&typeof c==="object"&&!Array.isArray(c)&&!first(c,URL_KEYS)){   // map such as {"1080p":"https://…"}
+          Object.keys(c).forEach(q=>{const val=c[q];if(typeof val==="string"&&HTTP.test(absu(val)))found.push(Object.assign({},next,{quality:q,url:absu(val),_kind:h}));else visit(val,Object.assign({},next,{quality:next.quality||q}),depth+1,h)});
+        }else visit(c,next,depth+1,h);
+      });
+    };
+    visit(root,{},0,"");
+    return found;
+  }
+
+  function norm(x,pv){
+    const url=str(x.url);
+    const HASEXT=/\.[a-z0-9]{2,5}$/i;
+    const ff=HTTP.test(str(x.file))?"":str(x.file);
+    const fk=str(first(x,["file_name","fileName","filename","fname","originalName","original_name"]));
+    const nm=str(first(x,["name","title","label","server","serverName","sourceName"]));
+    const urlFile=fileFromUrl(url);
+    const file=fk||(HASEXT.test(ff)?ff:"")||(HASEXT.test(nm)?nm:"")||urlFile;
+    const title=(ff&&!HASEXT.test(ff))?ff:"";      // some providers put a release title (not a file name) in "file"
+    const server=(nm&&nm!==file&&!/^\d{3,4}p?$/i.test(nm))?nm:"";
+    const kind=kindOf(x,url),h=heightOf(x.height,x.resolution,x.resolutions,x.quality,x.qualityLabel,x.res,x.label,nm,file,x.q);
+    const info=infoFromName(file+" "+title+" "+server);
+    String(x.tags||"").split(" · ").filter(Boolean).forEach(t=>{(AUD_TAG.test(t)?info.audio:info.video).includes(t)||(AUD_TAG.test(t)?info.audio:info.video).push(t)});
+    let audio=audioOf(x);if(!audio.length)audio=info.langs.slice();
+    const headers={};if(x.headers&&typeof x.headers==="object")Object.keys(x.headers).forEach(k=>{if(x.headers[k]!=null)headers[k]=String(x.headers[k])});
+    return {
+      url,kind,downloadable:kind==="file",file,title,ext:extOf(x,file,url),h,
+      size:sizeOf(x),audio,vtags:info.video,atags:info.audio,server,headers,
+      subs:subsOf(x,"stream"),pid:idOf(pv),provider:nameOf(pv),_src:x,
+      _sz:0,_szState:""
+    };
+  }
+  const VOL=/^(token|tok|expires?|exp|e|st|sig|signature|key-pair-id|policy|hdnts|hash|md5|auth|t|ts|time|x-amz-.*)$/i;
+  function dkey(u){try{const a=new URL(u);return a.host+a.pathname+"?"+[...a.searchParams.entries()].filter(([k])=>!VOL.test(k)).map(([k,v])=>k+"="+v).sort().join("&")}catch(_){return u}}
+  function merge(a,b){
+    if(!a.file&&b.file)a.file=b.file;if(!a.title&&b.title)a.title=b.title;if(!a.ext&&b.ext)a.ext=b.ext;if(!a.h&&b.h)a.h=b.h;
+    if(!(a.size.bytes>0)&&!a.size.text)a.size=b.size;
+    b.audio.forEach(x=>{if(!a.audio.includes(x))a.audio.push(x)});
+    b.vtags.forEach(x=>{if(!a.vtags.includes(x))a.vtags.push(x)});b.atags.forEach(x=>{if(!a.atags.includes(x))a.atags.push(x)});
+    b.subs.forEach(s=>{if(!a.subs.some(z=>z.url===s.url))a.subs.push(s)});
+    if(!a.server)a.server=b.server;
+  }
+
+  // Main entry: engine response -> {streams[], error, notes[]}. Never returns an empty list without saying why.
+  function parse(r,v,opt){
+    opt=opt||{};
+    const pid=idOf(v),pn=nameOf(v),res={streams:[],error:"",notes:[]};
+    const why=opt.why!==undefined?opt.why:lastErr(v);
+    const pref=s=>s.toLowerCase().startsWith(pn.toLowerCase())?s:pn+": "+s;
+    if(r==null){res.error=why?pref(why):pn+" returned no response for this title.";diag(pid,"stream","engine returned no response"+(why?" — "+why:""));return res}
+    if(r.noContent){res.error=pn+" has no content for this title.";diag(pid,"stream","provider reported no content");return res}
+    if(r.code!==undefined&&![0,"0",200,"200"].includes(r.code)){res.error=pn+" answered with code "+r.code+(r.message?" ("+String(r.message).slice(0,80)+")":"")+".";diag(pid,"stream","non-success code "+r.code,r);return res}
+    if(!Array.isArray(r)&&r.data==null&&!first(r,URL_KEYS)){diag(pid,"stream","missing required field: data",r)}
+    const items=collect(r);
+    if(!items.length){
+      res.error=(r.data&&r.data.limited)?pn+" is rate-limiting right now. Try again in a bit.":(why?pref(why):pn+" answered, but the response has no stream links.");
+      diag(pid,"stream","no stream entries found in response",r);return res;
+    }
+    let locked=0,noUrl=0;const out=[],byKey=new Map();
+    items.forEach(x=>{
+      if(LOCK_KEYS.some(k=>x[k]===true)){locked++;return}
+      if(!HTTP.test(str(x.url))){noUrl++;return}
+      const n=norm(x,v),k=dkey(n.url);
+      if(byKey.has(k)){merge(byKey.get(k),n);return}
+      byKey.set(k,n);out.push(n);
+    });
+    if(locked){res.notes.push(locked+" locked / VIP stream"+(locked===1?"":"s")+" hidden");diag(pid,"stream",locked+" locked entries skipped")}
+    if(noUrl)diag(pid,"stream","missing required field: url on "+noUrl+" entries",items[0]);
+    const dup=items.length-locked-noUrl-out.length;if(dup>0)res.notes.push(dup+" duplicate"+(dup===1?"":"s")+" merged");
+    if(!out.length){res.error=pn+": every returned stream was unusable ("+[locked?locked+" locked":"",noUrl?noUrl+" without a link":""].filter(Boolean).join(", ")+").";return res}
+    out.forEach(s=>{if(!s.file)diag(pid,"stream","missing field: file name",Object.keys(s._src));});
+    out.sort((a,b)=>(b.downloadable-a.downloadable)||(b.h-a.h)||((b.size.bytes||0)-(a.size.bytes||0)));
+    res.streams=out;return res;
+  }
+  return {parse,norm,subsOf,collect,heightOf,qLabel,shape,diag,dump,trim,nameOf,idOf,langOf,lastErr,infoFromName};
+})();
+
+// ---------- sheet state & helpers ----------
 let DL_CTX=null,DL_REQ=0,DL_POLL=null,DL_PUSHED=false,DL_SKIP=false;
-const dlProvName=v=>{
-  if(!v)return "Provider";if(v.pname)return v.pname;
-  const m={castle:"Castle",web:"MovieBox",mobile:"MovieBox Mobile",showbox:"Showbox","4khdhub":"4KHDHub"};
-  if(m[v.provider])return m[v.provider];
-  if(v.provider==="vega")return String(v.lang||"").split(" (Vega)")[0]||"Provider";
-  return v.provider?v.provider[0].toUpperCase()+v.provider.slice(1):"Provider";
-};
-const dlLangOf=v=>{
-  if(!v)return "";const l=String(v.lang||"");
-  if(v.provider==="vega"){const i=l.indexOf(" · ");return i>=0?l.slice(i+3).trim():"Not specified"}
-  return l||"Original";
-};
-const dlUrlName=u=>{try{const s=decodeURIComponent(new URL(u).pathname.split("/").filter(Boolean).pop()||"");return /\.[a-z0-9]{2,5}$/i.test(s)?s:""}catch(e){return ""}};
-const DL_EXTS=/^(mkv|mp4|m4v|webm|avi|ts|mov)$/i;
-const dlExtOf=x=>{
-  if(x.ext&&DL_EXTS.test(x.ext))return x.ext.toLowerCase();
-  const m=/\.(mkv|mp4|m4v|webm|avi|ts|mov)$/i.exec(String(x.url||"").split("?")[0]);
-  return m?m[1].toLowerCase():"";
-};
-const dlQLabel=q=>q>=2160?"2160p · 4K UHD":q>=1080?"1080p · Full HD":q>=720?"720p · HD":q>=480?"480p · SD":q>0?q+"p":"";
-const dlListedSize=x=>{
-  const s=x.size;if(s==null||s===""||s===0||s==="0")return "";
-  if(typeof s==="number"||/^\d+$/.test(String(s)))return fmtBytes(+s);
-  return String(s);
-};
+const dlVKey=v=>DLN.idOf(v)+"|"+(v.subjectId||"")+"|"+(v.langId||"")+"|"+(v.lang||"");
+const dlLangTxt=v=>DLN.langOf(v)||"Unknown";
+const dlExtUp=x=>x.ext?x.ext.toUpperCase():"";
 function dlSizeText(x){
   if(x._sz>0)return {t:fmtBytes(x._sz),exact:true};
-  if(x._szState==="checking")return {t:"Checking…",wait:true};
-  const l=dlListedSize(x);
-  return l?{t:l+" (listed)",exact:false}:{t:"Unknown",exact:false};
+  if(x._szState==="checking")return {t:"Checking size…",wait:true};
+  if(x.size.bytes>0)return {t:fmtBytes(x.size.bytes)+" (listed)"};
+  if(x.size.text)return {t:x.size.text+" (listed)"};
+  return {t:"Unknown"};
 }
-const dlDownloadable=x=>x.t==="mp4";
+function dlAudio(x,v){
+  if(x.audio.length)return {t:x.audio.join(", "),sel:false};
+  const l=DLN.langOf(v);return l?{t:l,sel:true}:{t:"Unknown",sel:false};
+}
+function dlKindText(x){return x.kind==="hls"?"HLS playlist":x.kind==="dash"?"DASH manifest":x.kind==="ism"?"Smooth Streaming":"Direct file"}
+function dlGroups(){
+  const g=new Map();
+  (D.vers||[]).forEach((v,i)=>{const id=DLN.idOf(v);if(!g.has(id))g.set(id,{id,name:DLN.nameOf(v),idx:[]});g.get(id).idx.push(i)});
+  return [...g.values()];
+}
+function dlLangLabels(group){
+  const seen={};return group.idx.map(i=>{const base=dlLangTxt(D.vers[i]);seen[base]=(seen[base]||0)+1;return {i,t:seen[base]>1?base+" "+seen[base]:base}});
+}
+function dlAvail(ctx,i){return ctx.avail[dlVKey(D.vers[i])]}
 
 function dlOpen(){
   $("#dlModal").classList.add("open");
@@ -2804,170 +3059,181 @@ function dlClose(fromPop){
   $("#dlModal").classList.remove("open");document.body.style.overflow="";
   if(DL_PUSHED){DL_PUSHED=false;if(!fromPop){DL_SKIP=true;try{history.back()}catch(e){DL_SKIP=false}}}
 }
-$("#dlCancel").onclick=()=>{if(DL_CTX)DL_CTX.abort=true;dlClose()};
 $("#dlCancelX").onclick=()=>{if(DL_CTX)DL_CTX.abort=true;dlClose()};
 
-function dlStatusPill(ctx,i){
-  const a=ctx.avail[i];
-  if(!a)return `<span class="dls-pill">Not checked</span>`;
-  if(a.s==="pending")return `<span class="dls-pill wait"><i class="dls-spin"></i>Checking</span>`;
-  if(a.s==="ok")return `<span class="dls-pill ok">${a.n} stream${a.n===1?"":"s"}</span>`;
-  if(a.s==="none")return `<span class="dls-pill bad">No streams</span>`;
-  return `<span class="dls-pill bad">Unavailable</span>`;
+// ---------- 1 · provider & language ----------
+function dlStat(a,n){
+  if(!a)return "";
+  if(a.s==="pending")return '<i class="dls-spin"></i>Checking';
+  if(a.s==="ok")return n?`${a.n} stream${a.n===1?"":"s"}`:"Available";
+  return a.s==="none"?"No streams":"Unavailable";
 }
 function renderProviders(){
   const ctx=DL_CTX;if(!ctx)return;
   const box=$("#dlProv"),vers=D.vers||[];
-  box.classList.remove("scrolly");
-  if(ctx.searching&&!vers.length){
-    box.innerHTML='<div class="dls-skel"></div><div class="dls-skel"></div><div class="dls-skel"></div>';
-    $("#dlProvCount").innerHTML='<i class="dls-spin"></i>Searching providers…';$("#dlProvFilter").hidden=true;return;
-  }
+  if(ctx.searching&&!vers.length){box.innerHTML='<div class="dls-skel"></div>';$("#dlProvCount").innerHTML='<i class="dls-spin"></i>Searching…';return}
   if(!vers.length){
-    box.innerHTML=`<div class="dls-note err">No provider has this title right now.${typeof provWhy==="function"&&provWhy()?"<br><small>"+esc(provWhy())+"</small>":""}<button id="dlRetrySearch">Search providers again</button></div>`;
-    $("#dlProvCount").textContent="";$("#dlProvFilter").hidden=true;return;
+    const why=typeof provWhy==="function"?provWhy():"";
+    box.innerHTML=`<div class="dls-note err">No provider has this title right now.${why?"<small>"+esc(why)+"</small>":""}<button id="dlRetrySearch">Search again</button></div>`;
+    $("#dlProvCount").textContent="";return;
   }
-  const provs=new Set(vers.map(v=>v.pkey||v.vegaKey||v.provider));
-  $("#dlProvCount").innerHTML=`${provs.size} provider${provs.size===1?"":"s"} · ${vers.length} version${vers.length===1?"":"s"}${ctx.lateSearching?' · <i class="dls-spin"></i>still searching':""}`;
-  const f=$("#dlProvFilter");f.hidden=vers.length<8;
-  const q=(f.value||"").trim().toLowerCase();
-  const rows=vers.map((v,i)=>({v,i})).filter(({v})=>!q||(dlProvName(v)+" "+dlLangOf(v)).toLowerCase().includes(q));
-  if(vers.length>6)box.classList.add("scrolly");
-  box.innerHTML=rows.length?rows.map(({v,i})=>`<button class="dls-card${i===ctx.vi?" sel":""}" data-i="${i}" aria-pressed="${i===ctx.vi}">
-    <div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">${esc(dlProvName(v))}</div><div class="dls-sub">Language / dub: ${esc(dlLangOf(v))}</div></div>${dlStatusPill(ctx,i)}</div></button>`).join(""):'<div class="dls-note">No provider matches that filter.</div>';
+  const groups=dlGroups(),cur=vers[ctx.vi],curId=cur?DLN.idOf(cur):"";
+  $("#dlProvCount").innerHTML=`${groups.length} provider${groups.length===1?"":"s"}${ctx.lateSearching?' · <i class="dls-spin"></i>searching':""}`;
+  const chips=groups.map(g=>{
+    const av=g.idx.map(i=>dlAvail(ctx,i)),pend=av.some(a=>a&&a.s==="pending"),ok=av.some(a=>a&&a.s==="ok"),done=av.every(a=>a&&a.s!=="pending");
+    const st=pend?'<i class="dls-spin"></i>Checking':ok?"Available":done?(av.every(a=>a&&a.s==="none")?"No streams":"Unavailable"):"";
+    return `<button class="dls-chip${g.id===curId?" sel":""}${done&&!ok&&!pend?" dim":""}" data-p="${esc(g.id)}" aria-pressed="${g.id===curId}"><b>${esc(g.name)}</b>${st?`<small>${st}</small>`:""}</button>`;
+  }).join("");
+  const grp=groups.find(g=>g.id===curId),langs=grp?dlLangLabels(grp):[];
+  const lang=langs.map(l=>{const a=dlAvail(ctx,l.i);return `<button class="dls-chip${l.i===ctx.vi?" sel":""}${a&&a.s!=="ok"&&a.s!=="pending"?" dim":""}" data-i="${l.i}" aria-pressed="${l.i===ctx.vi}"><b>${esc(l.t)}</b>${a?`<small>${dlStat(a,1)}</small>`:""}</button>`}).join("");
+  box.innerHTML=`<div class="dls-chips${groups.length>8?" scrolly":""}">${chips}</div>`+(lang?`<div class="dls-lbl">Language${langs.length>1?" · "+langs.length+" options":""}</div><div class="dls-chips${langs.length>8?" scrolly":""}">${lang}</div>`:"");
 }
+
+// ---------- 2 · available streams ----------
 function renderStreams(){
   const ctx=DL_CTX;if(!ctx)return;const box=$("#dlStreams");
-  if(ctx.vi<0){box.innerHTML='<div class="dls-note">Pick a provider above to load its streams.</div>';$("#dlStreamCount").textContent="";return}
-  if(ctx.loadingStreams){box.innerHTML='<div class="dls-skel"></div><div class="dls-skel"></div>';$("#dlStreamCount").innerHTML='<i class="dls-spin"></i>Loading streams…';return}
-  const list=ctx.streams;
-  if(!list.length){
-    box.innerHTML=`<div class="dls-note err">${esc(ctx.streamErr||"This provider returned no streams for this title.")}<button id="dlRetryStreams">Try again</button></div>`;
+  if(ctx.vi<0){box.innerHTML='<div class="dls-note">Choose a provider to load its streams.</div>';$("#dlStreamCount").textContent="";return}
+  if(ctx.loadingStreams){box.innerHTML='<div class="dls-skel"></div><div class="dls-skel"></div>';$("#dlStreamCount").innerHTML='<i class="dls-spin"></i>Loading…';return}
+  const v=D.vers[ctx.vi],pid=DLN.idOf(v);
+  const rows=ctx.streams.map((x,i)=>({x,i})).filter(({x})=>x.pid===pid);   // never show another provider's streams
+  if(!rows.length){
+    box.innerHTML=`<div class="dls-note err">${esc((()=>{const m=ctx.streamErr||"No streams were returned for this title.",n=DLN.nameOf(v);return m.toLowerCase().startsWith(n.toLowerCase())?m:n+": "+m})())}<div class="dls-acts"><button id="dlRetryStreams">Try again</button><button id="dlCopyLog">Copy diagnostics</button></div></div>`;
     $("#dlStreamCount").textContent="0 streams";return;
   }
-  $("#dlStreamCount").textContent=`${list.length} stream${list.length===1?"":"s"}`;
-  const v=D.vers[ctx.vi];
-  box.innerHTML=list.map((x,i)=>{
-    const ok=dlDownloadable(x),sel=i===ctx.si,sz=dlSizeText(x);
-    const ext=dlExtOf(x);
-    const fname=x.file||dlUrlName(x.url);
-    const tags=String(x.tags||"").split(" · ").filter(Boolean);
-    const badges=[
-      `<span class="dls-b g">${esc(dlQLabel(x.q)||"Quality unknown")}</span>`,
-      `<span class="dls-b">${esc(ext?ext.toUpperCase():(ok?"Format unknown":x.t.toUpperCase()))}</span>`,
-      `<span class="dls-b${sz.exact?" g":""}">${sz.wait?'<i class="dls-spin"></i>':""}${esc(sz.t)}</span>`,
-      ...tags.map(t=>`<span class="dls-b">${esc(t)}</span>`)
-    ].join("");
-    const aud=x.langs||dlLangOf(v);
-    return `<button class="dls-card${sel?" sel":""}" data-i="${i}" ${ok?"":"disabled"} aria-pressed="${sel}">
-      <div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">${esc(fname||"File name not provided by this provider")}</div></div></div>
-      <div class="dls-badges">${badges}</div>
-      <div class="dls-meta"><b>Audio:</b> ${esc(aud||"Not specified")} · <b>Source:</b> ${esc(x.name||dlProvName(v))} · <b>Provider:</b> ${esc(dlProvName(v))}</div>
-      <div class="dls-av ${ok?"ok":"bad"}">${ok?"✓ Direct download available":"✕ Streaming playlist ("+esc(x.t.toUpperCase())+") – can't be saved as a single file"}</div>
-    </button>`;
-  }).join("");
+  const dl=rows.filter(r=>r.x.downloadable),pl=rows.filter(r=>!r.x.downloadable);
+  $("#dlStreamCount").textContent=`${dl.length} downloadable${pl.length?" · "+pl.length+" playable only":""}`;
+  const card=({x,i})=>{
+    const sel=i===ctx.si,sz=dlSizeText(x),au=dlAudio(x,v);
+    const q=DLN.qLabel(x.h),ext=x.downloadable?dlExtUp(x):x.kind.toUpperCase();
+    return `<button class="dls-card${sel?" sel":""}${x.downloadable?"":" off"}" data-i="${i}" ${x.downloadable?"":"disabled"} aria-pressed="${sel}">
+      <span class="dls-rad"></span>
+      <span class="dls-main">
+        <span class="dls-name${x.file?"":" unk"}">${esc(x.file||"Unknown file name")}</span>
+        <span class="dls-badges"><span class="dls-b${q?" g":""}">${esc(q||"Unknown quality")}</span><span class="dls-b">${esc(ext||"Unknown format")}</span><span class="dls-b${sz.exact?" g":""}">${sz.wait?'<i class="dls-spin"></i>':""}${esc(sz.t==="Unknown"?"Unknown size":sz.t)}</span></span>
+        <span class="dls-sub">Audio: ${esc(au.t)}${au.sel?" (selected language)":""} · ${esc(x.provider)}</span>
+        <span class="dls-av ${x.downloadable?"ok":"no"}">${x.downloadable?"✓ Direct download":"Playable only · "+esc(dlKindText(x))+" can’t be saved as one file"}</span>
+      </span></button>`;
+  };
+  box.innerHTML=dl.map(card).join("")+(pl.length?`<div class="dls-lbl">Playable only</div>`+pl.map(card).join(""):"")+(ctx.notes.length?`<div class="dls-fine">${esc(ctx.notes.join(" · "))}</div>`:"");
 }
-function renderFormat(){
-  const ctx=DL_CTX;if(!ctx)return;const box=$("#dlFmtBox");const x=ctx.streams[ctx.si];
-  if(!x){box.innerHTML='<div class="dls-note">Select a downloadable stream to see its file format.</div>';return}
-  const ext=dlExtOf(x);
-  box.innerHTML=ext
-    ?`<div class="dls-seg"><button class="sel" disabled>${esc(ext.toUpperCase())} (.${esc(ext)})</button></div><div class="dls-sub" style="margin-top:8px">This is the format of the selected stream — it is the only one available, so it is chosen automatically.</div>`
-    :`<div class="dls-seg"><button class="sel" disabled>Format not reported</button></div><div class="dls-sub" style="margin-top:8px">This provider doesn't say which container the file uses. It will be saved with a <b>.mp4</b> extension (the default for direct links).</div>`;
+
+// ---------- 3 · video & audio details ----------
+function renderDetails(){
+  const ctx=DL_CTX;if(!ctx)return;const box=$("#dlFmtBox"),x=ctx.streams[ctx.si];
+  if(!x){box.innerHTML='<div class="dls-note">Select a stream to see its video and audio details.</div>';return}
+  const v=D.vers[ctx.vi],sz=dlSizeText(x),q=DLN.qLabel(x.h);
+  const au=dlAudio(x,v),audio=au.t+(au.sel?" (selected language)":"");
+  const kv=(k,val,wide)=>`<div${wide?' class="wide"':""}><small>${k}</small><span${val==="Unknown"?' class="unk"':""}>${esc(val)}</span></div>`;
+  box.innerHTML=`<div class="dls-kv">`+
+    kv("File name",x.file||"Unknown",1)+(x.title?kv("Release title",x.title,1):"")+
+    kv("Resolution",q||"Unknown")+
+    kv("Format",x.ext?x.ext.toUpperCase()+" (."+x.ext+")":"Unknown")+
+    kv("File size",sz.wait?"Checking…":sz.t)+
+    kv("Delivery",dlKindText(x))+
+    kv("Video",x.vtags.length?x.vtags.join(", "):"Unknown",1)+
+    kv("Audio language",audio,1)+
+    kv("Audio details",x.atags.length?x.atags.join(", "):"Unknown",1)+
+    kv("Source server",x.server||"Unknown")+
+    kv("Provider",x.provider)+
+    `</div>`+(x.ext?"":`<div class="dls-fine">This provider doesn’t report the container. The file will be saved with a .mp4 extension.</div>`);
 }
+
+// ---------- 4 · subtitles ----------
 function renderSubs(){
   const ctx=DL_CTX;if(!ctx)return;const box=$("#dlSubs");
   if(ctx.si<0){box.innerHTML='<div class="dls-note">Select a stream to see its subtitles.</div>';$("#dlSubCount").textContent="";return}
-  if(ctx.subsLoading){box.innerHTML='<div class="dls-skel" style="height:54px"></div>';$("#dlSubCount").innerHTML='<i class="dls-spin"></i>Checking…';return}
+  if(ctx.subsLoading){box.innerHTML='<div class="dls-skel s"></div>';$("#dlSubCount").innerHTML='<i class="dls-spin"></i>Checking…';return}
   const subs=ctx.subs;
-  if(!subs.length){box.innerHTML=`<div class="dls-note">No subtitles available${ctx.subsErr?"<br><small>"+esc(ctx.subsErr)+"</small>":""}</div>`;$("#dlSubCount").textContent="0 tracks";return}
+  if(!subs.length){box.innerHTML=`<div class="dls-note">No subtitles available${ctx.subsErr?"<small>"+esc(ctx.subsErr)+"</small>":""}</div>`;$("#dlSubCount").textContent="0 tracks";return}
   $("#dlSubCount").textContent=`${subs.length} track${subs.length===1?"":"s"}`;
-  const none=`<button class="dls-card${ctx.sub<0?" sel":""}" data-i="-1" aria-pressed="${ctx.sub<0}"><div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">No subtitles</div></div></div></button>`;
-  box.innerHTML=none+subs.map((c,i)=>{
-    const fmt=/\.vtt(\?|$)/i.test(c.url)?"VTT":(/\.srt(\?|$)/i.test(c.url)?"SRT":"");
-    return `<button class="dls-card${ctx.sub===i?" sel":""}" data-i="${i}" aria-pressed="${ctx.sub===i}"><div class="dls-row"><span class="dls-rad"></span><div class="dls-main"><div class="dls-name">${esc(c.lanName||c.lan||("Track "+(i+1)))}</div><div class="dls-sub">${esc([c.lan?"Code: "+c.lan:"",fmt?"Format: "+fmt:"",c.from==="stream"?"Included with this stream":"From provider"].filter(Boolean).join(" · "))}</div></div></div></button>`;
-  }).join("");
+  const row=(i,name,sub)=>`<button class="dls-opt${ctx.sub===i?" sel":""}" data-i="${i}" aria-pressed="${ctx.sub===i}"><span class="dls-rad"></span><span class="dls-main"><span class="dls-name">${esc(name)}</span>${sub?`<span class="dls-sub">${esc(sub)}</span>`:""}</span></button>`;
+  box.innerHTML=row(-1,"No subtitles","")+subs.map((c,i)=>row(i,c.label||c.lang||"Track "+(i+1),[c.lang&&c.lang!==c.label?"Code: "+c.lang:"",c.fmt?"Format: "+c.fmt:"",c.from==="stream"?"Included with this stream":"From provider"].filter(Boolean).join(" · "))).join("");
 }
+
+// ---------- summary + download button ----------
 function renderSummary(){
   const ctx=DL_CTX;if(!ctx)return;
   const v=D.vers&&D.vers[ctx.vi],x=ctx.streams[ctx.si];
-  const name=D.title+(ctx.se?` · S${ctx.se} E${ctx.ep}`:"");
-  const sub=ctx.sub>=0&&ctx.subs[ctx.sub]?(ctx.subs[ctx.sub].lanName||ctx.subs[ctx.sub].lan||"Selected track"):"None";
-  const ext=x?dlExtOf(x):"";
-  const sz=x?dlSizeText(x):null;
-  const row=(k,val,mu,wide)=>`<div${wide?' class="wide"':""}><small>${k}</small><span${mu?' class="mu"':""}>${esc(val)}</span></div>`;
-  const season=ctx.scope==="season"?(()=>{const s=(D.seasons||[]).find(s=>s.n===ctx.se);return s?`Season ${ctx.se} · ${s.eps.length} episodes`:""})():"";
-  $("#dlSummary").innerHTML=
-    row("Title",season||name,0,1)+
-    row("Provider",v?dlProvName(v):"—",!v)+
-    row("Dub / language",x?(x.langs||dlLangOf(v)||"Not specified"):(v?dlLangOf(v):"—"),!x)+
-    row("Quality",x?(dlQLabel(x.q)||"Unknown"):"—",!x)+
-    row(ctx.scope==="season"?"Size (per episode)":"File size",x?sz.t:"—",!x)+
-    row("Format",x?(ext?ext.toUpperCase():"MP4 (default)"):"—",!x)+
-    row("Subtitle",x?sub:"—",!x);
-  const go=$("#dlGo");go.disabled=!(x&&dlDownloadable(x))||ctx.busy;
+  const el=$("#dlSummary"),go=$("#dlGo");
+  go.disabled=!(x&&x.downloadable)||!!ctx.busy;
+  if(!x||!x.downloadable){el.innerHTML=ctx.loadingStreams?"Loading streams…":'<span class="mu">Choose a downloadable stream to continue.</span>';return}
+  const sz=dlSizeText(x),sub=ctx.sub>=0&&ctx.subs[ctx.sub]?(ctx.subs[ctx.sub].label||ctx.subs[ctx.sub].lang||"Selected track"):(ctx.subsLoading?"checking…":ctx.subs.length?"none selected":"none available");
+  const season=ctx.scope==="season"?(()=>{const s=(D.seasons||[]).find(s=>s.n===ctx.se);return s?`Season ${ctx.se} · ${s.eps.length} episodes · `:""})():"";
+  const bits=[DLN.nameOf(v),dlLangTxt(v),DLN.qLabel(x.h).split(" · ")[0]||"Unknown quality",x.ext?x.ext.toUpperCase():"Unknown format",sz.wait?"…":sz.t.replace(" (listed)","")];
+  el.innerHTML=`<b>${esc(season+bits.join(" · "))}</b><span class="mu">Subtitles: ${esc(sub)}</span>`;
 }
-function dlRenderAll(){renderProviders();renderStreams();renderFormat();renderSubs();renderSummary()}
+function dlRenderAll(){renderProviders();renderStreams();renderDetails();renderSubs();renderSummary()}
 
-// ---- streams for one provider version (cached, shared with background availability checks) ----
+// ---------- fetching ----------
 function dlFetchStreams(ctx,i){
-  if(ctx.cache[i])return ctx.cache[i];
-  const v=D.vers[i];if(!v)return Promise.resolve({streams:[],error:"Provider no longer in the list"});
-  ctx.avail[i]={s:"pending"};
-  const withT=pr=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error("The provider didn't answer within 25 seconds")),25000))]);
+  const v=D.vers[i];if(!v)return Promise.resolve({streams:[],error:"This provider is no longer in the list.",notes:[]});
+  const key=dlVKey(v);
+  if(ctx.cache[key])return ctx.cache[key];
+  ctx.avail[key]={s:"pending"};
+  const pn=DLN.nameOf(v),pid=DLN.idOf(v);
+  const withT=pr=>Promise.race([pr,new Promise((_,rej)=>setTimeout(()=>rej(new Error("didn't answer within 25 seconds")),25000))]);
   const p=(async()=>{
     try{
-      let r=await withT(requestPlay(v,true,ctx.se,ctx.ep,true));
-      if(!good(r)&&v.fallbackSubjectId){
-        r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,ctx.se,ctx.ep,true));
+      let out=DLN.parse(await withT(requestPlay(v,true,ctx.se,ctx.ep,true)),v);
+      if(!out.streams.length&&v.fallbackSubjectId){
+        const alt=DLN.parse(await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,ctx.se,ctx.ep,true)),v);
+        if(alt.streams.length)out=alt;
       }
-      if(!good(r)){
-        const why=r&&r.data&&r.data.limited?"The provider is rate-limiting right now. Try again in a bit.":(v.provider==="vega"&&LAST_VEGA_ERR?LAST_VEGA_ERR:"This provider returned no downloadable streams for this title.");
-        return {streams:[],error:why,none:true};
-      }
-      const list=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).sort((a,b)=>(a.t!=="mp4")-(b.t!=="mp4")||(b.q-a.q));
-      return {streams:list,error:""};
-    }catch(e){return {streams:[],error:"Couldn't load streams: "+String(e&&e.message||e).slice(0,160)}}
+      return out.streams.length?{streams:out.streams,error:"",notes:out.notes}:{streams:[],error:out.error,none:true,notes:out.notes};
+    }catch(e){
+      const m=String(e&&e.message||e).slice(0,160);DLN.diag(pid,"stream","request failed: "+m);
+      return {streams:[],error:pn+": "+m,notes:[]};
+    }
   })();
-  ctx.cache[i]=p;
+  ctx.cache[key]=p;
   p.then(res=>{
-    ctx.avail[i]=res.streams.length?{s:"ok",n:res.streams.length}:{s:res.none?"none":"err"};
+    ctx.avail[key]=res.streams.length?{s:"ok",n:res.streams.length}:{s:res.none?"none":"err"};
     if(DL_CTX===ctx)renderProviders();
   });
   return p;
 }
 async function dlProbeOthers(ctx){
   if(ctx.probing)return;ctx.probing=true;
-  const next=()=>(D.vers||[]).findIndex((_,i)=>!ctx.cache[i]);
+  const next=()=>(D.vers||[]).findIndex(v=>!ctx.cache[dlVKey(v)]);
   const worker=async()=>{for(;;){if(DL_CTX!==ctx||ctx.abort)return;const n=next();if(n<0)return;await dlFetchStreams(ctx,n)}};
   try{await Promise.all([worker(),worker()])}finally{ctx.probing=false}
 }
 async function dlProbeSizes(ctx,tok){
-  const list=ctx.streams.map((x,i)=>({x,i})).filter(({x})=>dlDownloadable(x)&&!(x._sz>0));
-  list.forEach(({x})=>{x._szState="checking"});renderStreams();
+  const list=ctx.streams.filter(x=>x.downloadable&&!(x._sz>0));
+  list.forEach(x=>{x._szState="checking"});renderStreams();renderDetails();renderSummary();
   let k=0;
   const worker=async()=>{
     while(k<list.length){
-      const {x}=list[k++];
+      const x=list[k++];
       if(DL_CTX!==ctx||ctx.tok!==tok)return;
       const s=await probeFileSize(x.url,x.headers);
       x._sz=s>0?s:0;x._szState="done";
-      if(DL_CTX===ctx&&ctx.tok===tok){renderStreams();renderSummary()}
+      if(DL_CTX===ctx&&ctx.tok===tok){renderStreams();renderDetails();renderSummary()}
     }
   };
   await Promise.all([worker(),worker(),worker()]);
 }
+// MovieBox "caption" endpoint — the only provider that has a separate subtitle call. Takes the provider
+// explicitly (the old path wrote the global PB, which another flow could change while the request ran).
+async function dlProviderCaps(v,x){
+  if(!v||v.provider!=="web")return [];
+  const s=x._src||{};if(!s.id||!s.format||!v.subjectId||!v.detailPath)return [];
+  const j=JSON.parse(await get(cfg.base+"/wefeed-h5api-bff/subject/caption?"+new URLSearchParams({format:s.format,id:s.id,subjectId:v.subjectId,detailPath:v.detailPath}),API_HEADERS));
+  const caps=(j&&j.data&&j.data.captions);
+  if(!Array.isArray(caps))DLN.diag(DLN.idOf(v),"subtitles","caption response has no captions array",j);
+  return DLN.subsOf({subtitles:(caps||[]).filter(c=>c&&c.url).slice(0,25).map(c=>({url:c.url,lang:c.lan,label:c.lanName||c.lan}))},"provider");
+}
 async function dlLoadSubs(ctx,tok){
   const x=ctx.streams[ctx.si];ctx.subs=[];ctx.sub=-1;ctx.subsErr="";
   if(!x){renderSubs();return}
-  ctx.subsLoading=true;renderSubs();
-  const list=(x.subs||[]).map(s=>({url:s.url,lanName:s.label||s.lang||"Subtitle",lan:s.lang&&s.lang!=="und"?s.lang:"",from:"stream"}));
+  ctx.subsLoading=true;renderSubs();renderSummary();
+  const v=D.vers[ctx.vi],list=x.subs.slice();
   try{
-    PB=D.vers[ctx.vi];
-    const caps=await Promise.race([getCaps(x),new Promise((_,rej)=>setTimeout(()=>rej(new Error("Subtitle lookup timed out")),20000))]);
-    (caps||[]).forEach(c=>list.push({url:c.url,lanName:c.lanName||c.lan||"Subtitle",lan:c.lan||"",from:"provider"}));
-  }catch(e){ctx.subsErr="Couldn't check provider subtitles: "+String(e&&e.message||e).slice(0,100)}
-  if(DL_CTX!==ctx||ctx.tok!==tok||ctx.sx!==x)return;
+    const caps=await Promise.race([dlProviderCaps(v,x),new Promise((_,rej)=>setTimeout(()=>rej(new Error("Subtitle lookup timed out")),20000))]);
+    caps.forEach(c=>list.push(c));
+  }catch(e){ctx.subsErr="Couldn’t check provider subtitles: "+String(e&&e.message||e).slice(0,100);DLN.diag(DLN.idOf(v),"subtitles",ctx.subsErr)}
+  if(DL_CTX!==ctx||ctx.tok!==tok||ctx.streams[ctx.si]!==x)return;   // user moved to another stream/provider meanwhile
+  if(!list.length)DLN.diag(DLN.idOf(v),"subtitles","no subtitle tracks in stream or provider response; stream keys",Object.keys(x._src||{}).join(","));
   const seen=new Set();ctx.subs=list.filter(s=>s.url&&!seen.has(s.url)&&seen.add(s.url));
   ctx.subsLoading=false;renderSubs();renderSummary();
 }
@@ -2975,36 +3241,50 @@ async function dlLoadSubs(ctx,tok){
 async function loadDlStreamsForDub(i){
   const ctx=DL_CTX;if(!ctx)return;const v=D.vers[i];if(!v)return;
   const tok=++ctx.tok;DL_REQ=tok;
-  ctx.vi=i;ctx.si=-1;ctx.sub=-1;ctx.streams=[];ctx.subs=[];ctx.sx=null;ctx.loadingStreams=true;ctx.streamErr="";ctx.subsLoading=false;
+  // wipe everything that belonged to the previous provider before the new one is fetched
+  ctx.vi=i;ctx.si=-1;ctx.sub=-1;ctx.streams=[];ctx.subs=[];ctx.notes=[];ctx.loadingStreams=true;ctx.streamErr="";ctx.subsLoading=false;ctx.subsErr="";
   dlRenderAll();
   const res=await dlFetchStreams(ctx,i);
   if(DL_CTX!==ctx||ctx.tok!==tok)return;
-  ctx.loadingStreams=false;ctx.streamErr=res.error;ctx.streams=res.streams;
-  const first=ctx.streams.findIndex(dlDownloadable);
-  ctx.si=first;ctx.sx=first>=0?ctx.streams[first]:null;
-  renderProviders();renderStreams();renderFormat();renderSummary();
-  dlProbeSizes(ctx,tok);
-  dlLoadSubs(ctx,tok);
+  ctx.loadingStreams=false;ctx.streamErr=res.error;ctx.streams=res.streams;ctx.notes=res.notes||[];
+  ctx.si=ctx.streams.findIndex(x=>x.downloadable);
+  renderProviders();renderStreams();renderDetails();renderSummary();
+  if(ctx.si>=0){dlLoadSubs(ctx,tok);dlProbeSizes(ctx,tok)}else renderSubs();
   dlProbeOthers(ctx);
 }
 function dlPickStream(i){
-  const ctx=DL_CTX;if(!ctx)return;const x=ctx.streams[i];if(!x||!dlDownloadable(x))return;
-  ctx.si=i;ctx.sx=x;const tok=++ctx.tok;
-  renderStreams();renderFormat();renderSummary();dlLoadSubs(ctx,tok);
-  dlProbeSizes(ctx,tok);
+  const ctx=DL_CTX;if(!ctx)return;const x=ctx.streams[i];if(!x||!x.downloadable)return;
+  ctx.si=i;const tok=++ctx.tok;
+  renderStreams();renderDetails();renderSummary();dlLoadSubs(ctx,tok);dlProbeSizes(ctx,tok);
 }
+
+// ---------- events ----------
 $("#dlProv").onclick=e=>{
   if(e.target.closest("#dlRetrySearch")){dlResearch();return}
-  const b=e.target.closest(".dls-card");if(!b||!DL_CTX)return;
-  const i=+b.dataset.i;if(i!==DL_CTX.vi)loadDlStreamsForDub(i);
+  const ctx=DL_CTX;if(!ctx)return;
+  const pb=e.target.closest("[data-p]"),lb=e.target.closest("[data-i]");
+  if(lb){const i=+lb.dataset.i;if(i!==ctx.vi)loadDlStreamsForDub(i);return}
+  if(pb){
+    const g=dlGroups().find(g=>g.id===pb.dataset.p);if(!g)return;
+    if(g.id===DLN.idOf(D.vers[ctx.vi]))return;
+    const want=dlLangTxt(D.vers[ctx.vi]).toLowerCase();
+    const labels=dlLangLabels(g);
+    const pick=labels.find(l=>l.t.toLowerCase()===want)||labels.find(l=>{const a=dlAvail(ctx,l.i);return a&&a.s==="ok"})||labels[0];
+    if(pick)loadDlStreamsForDub(pick.i);
+  }
 };
-$("#dlProvFilter").oninput=()=>renderProviders();
 $("#dlStreams").onclick=e=>{
-  if(e.target.closest("#dlRetryStreams")){const c=DL_CTX;if(c){delete c.cache[c.vi];delete c.avail[c.vi];loadDlStreamsForDub(c.vi)}return}
+  if(e.target.closest("#dlRetryStreams")){const c=DL_CTX;if(c){const k=dlVKey(D.vers[c.vi]);delete c.cache[k];delete c.avail[k];loadDlStreamsForDub(c.vi)}return}
+  if(e.target.closest("#dlCopyLog")){
+    const txt=DLN.dump(80);
+    try{navigator.clipboard.writeText(txt).then(()=>uhdToast("Diagnostics copied"),()=>uhdToast("Couldn’t copy. Lines tagged [UHD-DL] are also in the WebView console.",true))}
+    catch(_){uhdToast("Couldn’t copy. Lines tagged [UHD-DL] are also in the WebView console.",true)}
+    return;
+  }
   const b=e.target.closest(".dls-card");if(b&&!b.disabled)dlPickStream(+b.dataset.i);
 };
 $("#dlSubs").onclick=e=>{
-  const b=e.target.closest(".dls-card");if(!b||!DL_CTX)return;
+  const b=e.target.closest(".dls-opt");if(!b||!DL_CTX)return;
   DL_CTX.sub=+b.dataset.i;renderSubs();renderSummary();
 };
 $("#dlScope").onclick=e=>{
@@ -3016,24 +3296,24 @@ function renderScope(){
   const seasonObj=ctx.se>0?(D.seasons||[]).find(s=>s.n===ctx.se):null;
   if(!(seasonObj&&seasonObj.eps.length>1)){wrap.hidden=true;ctx.scope="ep";return}
   wrap.hidden=false;
-  $("#dlScope").innerHTML=`<button data-s="ep" class="${ctx.scope==="ep"?"sel":""}">This episode<br><small>S${ctx.se} E${ctx.ep}</small></button><button data-s="season" class="${ctx.scope==="season"?"sel":""}">Whole season<br><small>${seasonObj.eps.length} episodes</small></button>`;
+  $("#dlScope").innerHTML=`<button data-s="ep" class="${ctx.scope==="ep"?"sel":""}">This episode<small>S${ctx.se} E${ctx.ep}</small></button><button data-s="season" class="${ctx.scope==="season"?"sel":""}">Whole season<small>${seasonObj.eps.length} episodes</small></button>`;
 }
 async function dlResearch(){
   const ctx=DL_CTX;if(!ctx)return;
-  ctx.searching=true;D.vers=[];if(D._provCache)D._provCache={};renderProviders();
-  try{D.vers=(await resolveProviderForTitle(D.title,D.year))||[]}catch(e){D.vers=[]}
+  ctx.searching=true;ctx.vi=-1;ctx.si=-1;ctx.streams=[];ctx.subs=[];ctx.cache={};ctx.avail={};
+  D.vers=[];if(D._provCache)D._provCache={};dlRenderAll();
+  try{D.vers=(await resolveProviderForTitle(D.title,D.year))||[]}catch(e){D.vers=[];DLN.diag("search","search","provider search failed: "+String(e&&e.message||e).slice(0,120))}
   if(DL_CTX!==ctx)return;
-  ctx.searching=false;
-  if(D.vers.length)loadDlStreamsForDub(Math.min(D.v||0,D.vers.length-1));else renderProviders();
+  ctx.searching=false;ctx.verCount=D.vers.length;
+  if(D.vers.length)loadDlStreamsForDub(Math.min(D.v||0,D.vers.length-1));else dlRenderAll();
 }
-
 // Providers that finish searching late are appended to D.vers by the existing engine; pick them up here.
 function dlPoll(ctx){
   clearInterval(DL_POLL);let n=0;
   DL_POLL=setInterval(()=>{
     if(DL_CTX!==ctx){clearInterval(DL_POLL);return}
     const len=(D.vers||[]).length;
-    ctx.lateSearching=++n<40;           // ~1 min of watching for late providers
+    ctx.lateSearching=++n<40;
     if(len!==ctx.verCount){ctx.verCount=len;renderProviders();dlProbeOthers(ctx)}
     else if(!ctx.lateSearching)renderProviders();
     if(!ctx.lateSearching)clearInterval(DL_POLL);
@@ -3042,10 +3322,10 @@ function dlPoll(ctx){
 
 async function downloadEpisode(se,ep,posterImg){
   if(D.unreleased||D.unavailable){uhdToast("Stream is not available to download.",true);return}
-  const ctx=DL_CTX={se,ep,posterImg,vi:-1,si:-1,sub:-1,sx:null,scope:"ep",cache:{},avail:{},tok:0,streams:[],subs:[],searching:false,lateSearching:true,verCount:(D.vers||[]).length};
+  const ctx=DL_CTX={se,ep,posterImg,vi:-1,si:-1,sub:-1,scope:"ep",cache:{},avail:{},tok:0,streams:[],subs:[],notes:[],searching:false,lateSearching:true,verCount:(D.vers||[]).length};
   $("#dlTitle").textContent=D.title+(se?` · S${se} E${ep}`:"");
   $("#dlSub2").textContent=[D.year,D.type==="series"?"TV show":"Movie"].filter(Boolean).join(" · ");
-  $("#dlProvFilter").value="";$("#dlScroll").scrollTop=0;$("#dlGo").textContent="Download";
+  $("#dlScroll").scrollTop=0;$("#dlGo").textContent="Download";
   renderScope();dlOpen();
   if(!D.vers||!D.vers.length){
     ctx.searching=true;dlRenderAll();
@@ -3063,18 +3343,19 @@ $("#dlGo").onclick=async()=>{
   if(!ctx||ctx.busy)return;
   const pick=ctx.streams[ctx.si];
   if(!pick){uhdToast("Choose a stream first.",true);return}
-  if(!dlDownloadable(pick)){uhdToast("This stream is a "+pick.t.toUpperCase()+" playlist and can't be saved as one video file.",true);return}
+  if(!pick.downloadable){uhdToast("This stream is a "+dlKindText(pick)+" and can’t be saved as one video file.",true);return}
   if(!(window.Android&&Android.startDownload)){uhdToast("Native download is only available in the Android app.",true);return}
   const ver=D.vers[ctx.vi];
-  const ext=dlExtOf(pick)||"mp4";
-  const dubName=pick.langs||(dlLangOf(ver)==="Not specified"?"Original":dlLangOf(ver));
+  const ext=pick.ext||"mp4";
+  const dubName=pick.audio.length?pick.audio.join(", "):(DLN.langOf(ver)||"");
   const subObj=ctx.sub>=0?ctx.subs[ctx.sub]:null;
-  const subLangWant=subObj?(subObj.lan||subObj.lanName||""):"";
-  const provName=dlProvName(ver);
-  const start=(id,url,label,folder,sUrl,sLang,q,hdrs,srcFile)=>{
+  const subLangWant=subObj?(subObj.lang||subObj.label||""):"";
+  const provName=DLN.nameOf(ver);
+  const start=(id,url,label,folder,sUrl,sLang,q,hdrs,srcFile,e2)=>{
+    const ex=e2||ext;
     if(typeof Android.startDownload2==="function")
-      Android.startDownload2(id,url,label,folder,ext,cfg.base,sUrl,sLang,ctx.posterImg||"",q,dubName,JSON.stringify(hdrs||{}),provName,srcFile||"");
-    else Android.startDownload(id,url,label,folder,ext,cfg.base,sUrl,sLang,ctx.posterImg||"",q,dubName,JSON.stringify(hdrs||{}));
+      Android.startDownload2(id,url,label,folder,ex,cfg.base,sUrl,sLang,ctx.posterImg||"",q,dubName,JSON.stringify(hdrs||{}),provName,srcFile||"");
+    else Android.startDownload(id,url,label,folder,ex,cfg.base,sUrl,sLang,ctx.posterImg||"",q,dubName,JSON.stringify(hdrs||{}));
   };
   const finish=()=>{
     dlClose();
@@ -3084,7 +3365,7 @@ $("#dlGo").onclick=async()=>{
 
   if(ctx.scope!=="season"){
     const label=D.title+(ctx.se?` · S${ctx.se} E${ctx.ep}`:"");
-    start("dl_"+Date.now(),pick.url,label,D.title,subObj?subObj.url:"",subObj?(subObj.lanName||subObj.lan||"sub"):"",pick.q||720,pick.headers,pick.file||dlUrlName(pick.url));
+    start("dl_"+Date.now(),pick.url,label,D.title,subObj?subObj.url:"",subObj?(subObj.label||subObj.lang||"sub"):"",pick.h||0,pick.headers,pick.file);
     finish();return;
   }
 
@@ -3093,33 +3374,33 @@ $("#dlGo").onclick=async()=>{
   const eps=seasonObj?seasonObj.eps:[];
   if(!eps.length){uhdToast("No episodes found for this season.",true);return}
   ctx.busy=true;ctx.abort=false;const go=$("#dlGo");go.disabled=true;
-  const targetQ=pick.q||720;let queued=0;const failed=[];
+  const targetQ=pick.h||0;let queued=0;const failed=[];
   for(let n=0;n<eps.length;n++){
     if(DL_CTX!==ctx||ctx.abort)break;
     const eItem=eps[n];go.textContent=`Queueing ${n+1} of ${eps.length}…`;
     try{
       const r=await requestPlay(ver,true,ctx.se,eItem.episode,true);
-      const mp4s=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).filter(x=>x.t==="mp4").sort((a,b)=>Math.abs((a.q||0)-targetQ)-Math.abs((b.q||0)-targetQ)||(b.q-a.q));
-      if(!mp4s.length){failed.push("E"+eItem.episode);continue}
-      const chosen=mp4s[0];
+      const files=DLN.parse(r,ver).streams.filter(x=>x.downloadable).sort((a,b)=>Math.abs((a.h||0)-targetQ)-Math.abs((b.h||0)-targetQ)||(b.h-a.h));
+      if(!files.length){failed.push("E"+eItem.episode);continue}
+      const chosen=files[0];
       let epSubUrl="",epSubLang="";
       if(subLangWant){
-        let pool=(chosen.subs||[]).map(s=>({url:s.url,lan:s.lang,lanName:s.label}));
-        try{PB=ver;pool=pool.concat(await getCaps(chosen))}catch(_){}
-        const match=pool.find(c=>(c.lan||c.lanName||"").toLowerCase()===subLangWant.toLowerCase());
-        if(match){epSubUrl=match.url;epSubLang=match.lanName||match.lan||"sub"}
+        let pool=chosen.subs.slice();
+        try{pool=pool.concat(await dlProviderCaps(ver,chosen))}catch(_){}
+        const match=pool.find(c=>(c.lang||c.label||"").toLowerCase()===subLangWant.toLowerCase());
+        if(match){epSubUrl=match.url;epSubLang=match.label||match.lang||"sub"}
       }
-      const cExt=dlExtOf(chosen)||"mp4";
-      const label=`${D.title} · S${ctx.se} E${eItem.episode}`;
+      const label=`${D.title} · S${ctx.se} E${eItem.episode}`,id="dl_"+Date.now()+"_"+eItem.episode,cExt=chosen.ext||"mp4";
       if(typeof Android.startDownload2==="function")
-        Android.startDownload2("dl_"+Date.now()+"_"+eItem.episode,chosen.url,label,D.title,cExt,cfg.base,epSubUrl,epSubLang,ctx.posterImg||"",chosen.q||targetQ,chosen.langs||dubName,JSON.stringify(chosen.headers||{}),provName,chosen.file||dlUrlName(chosen.url));
-      else Android.startDownload("dl_"+Date.now()+"_"+eItem.episode,chosen.url,label,D.title,cExt,cfg.base,epSubUrl,epSubLang,ctx.posterImg||"",chosen.q||targetQ,chosen.langs||dubName,JSON.stringify(chosen.headers||{}));
+        Android.startDownload2(id,chosen.url,label,D.title,cExt,cfg.base,epSubUrl,epSubLang,ctx.posterImg||"",chosen.h||0,chosen.audio.join(", ")||dubName,JSON.stringify(chosen.headers||{}),provName,chosen.file||"");
+      else Android.startDownload(id,chosen.url,label,D.title,cExt,cfg.base,epSubUrl,epSubLang,ctx.posterImg||"",chosen.h||0,chosen.audio.join(", ")||dubName,JSON.stringify(chosen.headers||{}));
       queued++;
-    }catch(e){failed.push("E"+eItem.episode)}
+    }catch(e){failed.push("E"+eItem.episode);DLN.diag(DLN.idOf(ver),"season","episode "+eItem.episode+" failed: "+String(e&&e.message||e).slice(0,100))}
   }
   ctx.busy=false;
   if(DL_CTX!==ctx)return;
-  if(!queued){go.textContent="Download";renderSummary();uhdToast(ctx.abort?"Cancelled.":"No downloadable streams were found for this season from "+provName+".",true,4500);return}
+  go.textContent="Download";
+  if(!queued){renderSummary();uhdToast(ctx.abort?"Cancelled.":"No downloadable streams were found for this season from "+provName+".",true,4500);return}
   if(failed.length)uhdToast(`Queued ${queued} of ${eps.length}. Not found: ${failed.join(", ")}`,true,5000);
   finish();
 };
@@ -3971,7 +4252,8 @@ function vegaNormalizeStreams(arr,ctx){
   for(const x of (Array.isArray(arr)?arr:[])){
     if(!x)continue;
     const url=String(x.link||x.url||x.file||"").trim();
-    if(!/^https?:\/\//i.test(url)||seen.has(url))continue;seen.add(url);
+    if(!/^https?:\/\//i.test(url)){window.DLN&&DLN.diag("vega:"+(ctx.provider||"?"),"stream","dropped entry: missing required field url (http/https)",x);continue}
+    if(seen.has(url))continue;seen.add(url);
     const t=String(x.type||x.format||"").toLowerCase(),clean=url.split("?")[0].toLowerCase();
     const format=/m3u8|hls/.test(t)||clean.endsWith(".m3u8")?"M3U8":(/mpd|dash/.test(t)||clean.endsWith(".mpd")?"DASH":"MP4");
     const urlFile=vegaFileFromUrl(url);
@@ -3982,7 +4264,7 @@ function vegaNormalizeStreams(arr,ctx){
     const q=vegaSnapQ(x.quality)||vegaQualityOf(`${urlFile} ${label} ${x.server||""} ${x.name||""} ${x.title||""}`)||vegaQualityOf(url);
     const headers={};if(x.headers&&typeof x.headers==="object")Object.keys(x.headers).forEach(k=>{if(x.headers[k]!=null)headers[k]=String(x.headers[k])});
     const subs=(Array.isArray(x.subtitles)?x.subtitles:[]).map(s=>({url:String(s&&(s.uri||s.url||s.file)||""),lang:String(s&&(s.language||s.lang)||"und"),label:String(s&&(s.title||s.label||s.language)||"Subtitle")})).filter(s=>/^https?:\/\//i.test(s.url));
-    out.push({url,format,ext:ext.toLowerCase(),resolutions:q?String(q):"",headers,name:String(x.server||x.name||x.title||""),file,size:vegaFmtSize(x.size)||info.size,tags:info.tags.join(" · "),langs:info.langs.join(", "),provider:ctx.provider||"",subs});
+    out.push({url,format,ext:ext.toLowerCase(),resolutions:q?String(q):"",headers,name:String(x.server||x.name||x.title||""),file,size:vegaFmtSize(x.size)||info.size,tags:info.tags.join(" · "),langs:info.langs.join(", "),provider:ctx.provider||"",subs,extGuessed:format==="MP4"&&!/\.(mkv|mp4|avi|webm)$/i.test(urlFile||clean)&&!/mkv/.test(t),_raw:window.DLN?DLN.trim(x):undefined});
   }
   return out;
 }
@@ -4093,9 +4375,9 @@ async function vegaRequestPlay(v,se,ep,isDl){
   try{
     let type="movie";try{type=D&&D.type==="series"?"series":"movie"}catch(_){}
     const streams=await vegaResolveStreams(p,v.vegaLink||v.subjectId,{type,se,ep,isDownload:!!isDl});
-    if(!streams.length)return null;
+    if(!streams.length){window.DLN&&DLN.diag("vega:"+p.display_name,"stream","provider returned no playable links for this title"+(LAST_VEGA_ERR?" — "+LAST_VEGA_ERR:""));return null}
     return {code:0,data:{hasResource:true,streams}};
-  }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,90)}`;LOG.push("Vega: "+LAST_VEGA_ERR);return null}
+  }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,90)}`;LOG.push("Vega: "+LAST_VEGA_ERR);window.DLN&&DLN.diag("vega:"+p.display_name,"stream","stream function threw: "+LAST_VEGA_ERR);return null}
 }
 
 // ---------- startup: refresh the public manifest and sync every provider module ----------
