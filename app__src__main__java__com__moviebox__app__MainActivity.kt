@@ -286,7 +286,8 @@ class MainActivity : AppCompatActivity() {
             subLang: String,
             poster: String,
             quality: Int,
-            dub: String
+            dub: String,
+            headersJson: String
         ) {
             dlEnsureLoaded()
             val safeFolder = folderName.replace(Regex("[^A-Za-z0-9._ -]"), "_").trim().ifEmpty { "Movie" }.take(50)
@@ -316,6 +317,7 @@ class MainActivity : AppCompatActivity() {
                 poster = poster,
                 quality = quality,
                 dub = dub,
+                headers = headersJson,
                 filePath = outFile.absolutePath,
                 bytesDone = if (outFile.exists()) outFile.length() else 0L,
                 totalBytes = -1L,
@@ -417,6 +419,7 @@ class MainActivity : AppCompatActivity() {
         val poster: String,
         val quality: Int,
         val dub: String,
+        val headers: String = "{}",   // per-stream request headers from the provider (JSON)
         var filePath: String,
         var bytesDone: Long,
         var totalBytes: Long,
@@ -428,7 +431,7 @@ class MainActivity : AppCompatActivity() {
         fun toJson(): JSONObject = JSONObject().apply {
             put("id", id); put("url", url); put("title", title); put("folder", folder)
             put("ext", ext); put("base", base); put("subUrl", subUrl); put("subLang", subLang)
-            put("poster", poster); put("quality", quality); put("dub", dub); put("filePath", filePath)
+            put("poster", poster); put("quality", quality); put("dub", dub); put("headers", headers); put("filePath", filePath)
             put("bytesDone", bytesDone); put("totalBytes", totalBytes); put("speedBps", speedBps)
             put("status", status); put("date", date); put("createdAt", createdAt)
         }
@@ -458,6 +461,7 @@ class MainActivity : AppCompatActivity() {
                     poster = o.optString("poster", ""),
                     quality = o.optInt("quality", 720),
                     dub = o.optString("dub", "Original"),
+                    headers = o.optString("headers", "{}"),
                     filePath = o.getString("filePath"),
                     bytesDone = o.optLong("bytesDone", 0L),
                     totalBytes = o.optLong("totalBytes", -1L),
@@ -647,8 +651,14 @@ class MainActivity : AppCompatActivity() {
                     readTimeout = 25000
                     instanceFollowRedirects = true
                     setRequestProperty("User-Agent", UA)
-                    setRequestProperty("Referer", "${task.base}/")
-                    setRequestProperty("Origin", task.base)
+                    // Vega and 4KHDHub streams have no MovieBox base; only send it when set
+                    if (task.base.isNotEmpty()) {
+                        setRequestProperty("Referer", "${task.base}/")
+                        setRequestProperty("Origin", task.base)
+                    }
+                    // Provider headers (Referer, Origin, Cookie...) override the defaults above
+                    val hdrs = try { JSONObject(task.headers) } catch (_: Exception) { JSONObject() }
+                    hdrs.keys().forEach { k -> setRequestProperty(k, hdrs.optString(k)) }
                     if (existing > 0L) setRequestProperty("Range", "bytes=$existing-")
                 }
                 val code = c.responseCode

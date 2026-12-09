@@ -2076,7 +2076,7 @@ async function resolveHubMirrorToStream(mirrorUrl,fallbackQ){
   let curUrl=mirrorUrl;
   for(let hop=0;hop<3;hop++){
     if(/\.(mp4|mkv|webm|m3u8)(\?|#|$)/i.test(curUrl)&&!/hubcloud|hubcdn|gdflix|filepress|pixeldrain/i.test(curUrl)){
-      return [{url:curUrl,format:/\.m3u8(\?|#|$)/i.test(curUrl)?"M3U8":"MP4",resolutions:String(fallbackQ||720),size:0}];
+      return [{url:curUrl,format:/\.m3u8(\?|#|$)/i.test(curUrl)?"M3U8":"MP4",resolutions:String(fallbackQ||720),size:0,headers:{Referer:new URL(curUrl).origin+"/"}}];
     }
     const html=await getFast(curUrl,7000);
     const directMatches=[];
@@ -2090,7 +2090,8 @@ async function resolveHubMirrorToStream(mirrorUrl,fallbackQ){
         url:u,
         format:/\.m3u8(\?|#|$)/i.test(u)?"M3U8":"MP4",
         resolutions:String(fallbackQ||720),
-        size:0
+        size:0,
+        headers:{Referer:new URL(curUrl).origin+"/"}
       }));
     }
     const doc=new DOMParser().parseFromString(html,"text/html");
@@ -2306,7 +2307,7 @@ async function requestPlay(v,withEpisode,se,ep){
       if(!mirrors.length){LAST_4K_ERR="4KHDHub: no mirror links";return null}
       let filtered=mirrors;
       if(se>0&&ep>0){
-        const epRe=new RegExp(`(?:s0*${se}e0*${ep}\b|\be0*${ep}\b|\bepisode\s*0*${ep}\b)`,"i");
+        const epRe=new RegExp(`(?:s0*${se}e0*${ep}\\b|\\be0*${ep}\\b|\\bepisode\\s*0*${ep}\\b)`,"i");
         const epHits=mirrors.filter(m=>epRe.test(m.label+" "+m.url));
         if(epHits.length)filtered=epHits;
       }
@@ -2680,7 +2681,7 @@ $("#dlGo").onclick=async()=>{
     Android.startDownload(
       "dl_"+Date.now(),pick.url,label,D.title,ext,cfg.base,
       subObj?subObj.url:"",subObj?(subObj.lanName||subObj.lan||"sub"):"",
-      DL_CTX.posterImg||"",pick.q||720,dubName
+      DL_CTX.posterImg||"",pick.q||720,dubName,JSON.stringify(pick.headers||{})
     );
     if($("#det").classList.contains("open"))history.back();
     setTimeout(()=>switchNav("downloads"),150);
@@ -2715,7 +2716,7 @@ $("#dlGo").onclick=async()=>{
       const label=`${D.title} · S${DL_CTX.se} E${eItem.episode}`;
       Android.startDownload(
         "dl_"+Date.now()+"_"+eItem.episode,chosen.url,label,D.title,ext,cfg.base,
-        epSubUrl,epSubLang,DL_CTX.posterImg||"",chosen.q||targetQ,dubName
+        epSubUrl,epSubLang,DL_CTX.posterImg||"",chosen.q||targetQ,dubName,JSON.stringify(chosen.headers||{})
       );
       queued++;
     }catch(_){}
