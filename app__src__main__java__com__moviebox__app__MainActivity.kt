@@ -668,6 +668,12 @@ class MainActivity : AppCompatActivity() {
                     dlSaveAll()
                     return@thread
                 }
+                if (code !in 200..299) throw java.io.IOException("HTTP $code from download server")
+                // A web page or error page is not a video: fail instead of saving it as the movie
+                val ctype = (c.contentType ?: "").lowercase()
+                if (ctype.startsWith("text/") || ctype.contains("html") || ctype.contains("json")) {
+                    throw java.io.IOException("Link returned a web page ($ctype), not a video file")
+                }
                 val append = (code == 206 && existing > 0L)
                 if (!append) {
                     existing = 0L
@@ -710,6 +716,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
+                // Real movies are far bigger than this; anything smaller is an error page or a cut-off transfer
+                if (task.bytesDone < 1_000_000L) {
+                    outFile.delete()
+                    throw java.io.IOException("Download too small (${task.bytesDone} bytes), not a video")
+                }
+                if (task.totalBytes > 0L && task.bytesDone < task.totalBytes) {
+                    throw java.io.IOException("Download incomplete (${task.bytesDone} of ${task.totalBytes} bytes)")
+                }
                 task.speedBps = 0L
                 task.status = "completed"
                 if (task.totalBytes <= 0L) task.totalBytes = task.bytesDone
