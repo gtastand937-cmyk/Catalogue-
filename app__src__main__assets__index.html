@@ -2196,9 +2196,9 @@ async function resolveProviderForTitle(title,year){
   return vers;
 }
 
-async function requestPlay(v,withEpisode,se,ep){
+async function requestPlay(v,withEpisode,se,ep,isDl){
   if(!v?.subjectId)return null;
-  if(v.provider==="vega")return vegaRequestPlay(v,se||0,ep||1);
+  if(v.provider==="vega")return vegaRequestPlay(v,se||0,ep||1,isDl);
   if(v.provider==="showbox"){
     const bridges=[...(v.bridge?[v.bridge]:[]),...SHOWBOX_BRIDGES].filter((b,i,arr)=>b&&arr.indexOf(b)===i);
     for(const sbBase of bridges){
@@ -2541,13 +2541,13 @@ onpopstate=()=>{if($("#pl").classList.contains("open"))stopPl();else $("#det").c
 
 const FS_P={};let FS_ID=0;
 window.__fsize=(id,sz)=>{const cb=FS_P[id];delete FS_P[id];if(cb)cb(sz)};
-function probeFileSize(url){
+function probeFileSize(url,headers){
   if(window.Android&&Android.getFileSize){
     return new Promise(ok=>{
       const id=++FS_ID;
       const t=setTimeout(()=>{delete FS_P[id];ok(-1)},6000);
       FS_P[id]=sz=>{clearTimeout(t);ok(sz)};
-      Android.getFileSize(id,url,cfg.base);
+      Android.getFileSize(id,url,cfg.base,JSON.stringify(headers||{}));
     });
   }
   return Promise.resolve(-1);
@@ -2616,6 +2616,8 @@ $("#dlModal").onclick=e=>{if(e.target.id==="dlModal")$("#dlModal").classList.rem
 
 // Each provider change gets a request id; a slower response for an earlier provider is discarded.
 let DL_REQ=0;
+// Entry text in the download dialog: quality, format, server name (to tell mirrors apart) and size
+const dlLabel=x=>`${x.q?x.q+"p ":"Auto "}${x.t.toUpperCase()}${x.name?" · "+x.name:""}${x.sz>0?" ("+fmtBytes(x.sz)+")":""}`;
 async function loadDlStreamsForDub(dubIdx){
   const v=D.vers[dubIdx];
   const tok=++DL_REQ;
@@ -2625,9 +2627,9 @@ async function loadDlStreamsForDub(dubIdx){
   $("#dlSub").innerHTML='<option value="">Loading subtitles…</option>';
   let r=null;
   try{
-    r=v?await withT(requestPlay(v,true,DL_CTX.se,DL_CTX.ep)):null;
+    r=v?await withT(requestPlay(v,true,DL_CTX.se,DL_CTX.ep,true)):null;
     if(!good(r)&&v?.fallbackSubjectId){
-      r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,DL_CTX.se,DL_CTX.ep));
+      r=await withT(requestPlay({provider:v.provider,subjectId:v.fallbackSubjectId,detailPath:v.fallbackDetailPath||v.detailPath},true,DL_CTX.se,DL_CTX.ep,true));
     }
   }catch(e){r=null}
   if(tok!==DL_REQ)return;
@@ -2639,14 +2641,14 @@ async function loadDlStreamsForDub(dubIdx){
     return;
   }
   const renderQuals=()=>{
-    $("#dlQual").innerHTML=list.map((x,i)=>`<option value="${i}">${x.q?x.q+"p ":"Auto "}${x.t.toUpperCase()}${x.sz>0?" ("+fmtBytes(x.sz)+")":""}</option>`).join("");
+    $("#dlQual").innerHTML=list.map((x,i)=>`<option value="${i}">${dlLabel(x)}</option>`).join("");
   };
   renderQuals();
   // Probe exact Content-Length for each direct stream so user sees file size before downloading
   Promise.all(list.map(async(x,i)=>{
     if(x.sz>0||x.t!=="mp4")return;
-    const s=await probeFileSize(x.url);
-    if(s>0&&tok===DL_REQ){x.sz=s;const opt=$("#dlQual").options[i];if(opt)opt.textContent=`${x.q?x.q+"p ":"Auto "}${x.t.toUpperCase()} (${fmtBytes(s)})`}
+    const s=await probeFileSize(x.url,x.headers);
+    if(s>0&&tok===DL_REQ){x.sz=s;const opt=$("#dlQual").options[i];if(opt)opt.textContent=dlLabel(x)}
   }));
 
   PB=v;
@@ -2703,7 +2705,7 @@ $("#dlGo").onclick=async()=>{
   let queued=0;
   for(const eItem of eps){
     try{
-      const r=await requestPlay(ver,true,DL_CTX.se,eItem.episode);
+      const r=await requestPlay(ver,true,DL_CTX.se,eItem.episode,true);
       const mp4s=sources(r).map(x=>({...x,q:qual(x),t:stype(x)})).filter(x=>x.t==="mp4").sort((a,b)=>Math.abs((a.q||0)-targetQ)-Math.abs((b.q||0)-targetQ)||(b.q-a.q));
       if(!mp4s.length)continue;
       const chosen=mp4s[0];
@@ -3551,7 +3553,7 @@ async function vegaSearchPosts(p,query,pageNo){
 }
 function vegaGetMeta(p,link){return vegaMem(VEGA_MEM.meta,p.key+"|"+link,15*60*1000,async()=>{const r=await vegaRun(p,"meta","getMeta",{link,provider:p.value,providerValue:p.value},30000);return r&&typeof r==="object"?r:{}})}
 function vegaGetEpisodes(p,url){return vegaMem(VEGA_MEM.episodes,p.key+"|"+url,15*60*1000,async()=>{try{const r=await vegaRun(p,"episodes","getEpisodes",{url,providerValue:p.value},30000);return Array.isArray(r)?r:[]}catch(e){if(/not installed|not found/i.test(e.message))return [];throw e}})}
-async function vegaGetStreamRaw(p,link,type){const r=await vegaRun(p,"stream","getStream",{link,type:type||"movie",providerValue:p.value,isDownload:false},40000);return Array.isArray(r)?r:[]}
+async function vegaGetStreamRaw(p,link,type,isDl){const r=await vegaRun(p,"stream","getStream",{link,type:type||"movie",providerValue:p.value,isDownload:!!isDl},40000);return Array.isArray(r)?r:[]}
 function vegaCleanTitle(t){let s=String(t||"").replace(/^\s*download\s+/i,"");const m=/\s*[\(\[]?\b(19[5-9]\d|20[0-4]\d)\b/.exec(s);if(m&&m.index>0)s=s.slice(0,m.index);else s=s.replace(/\s*(?:\d{3,4}p|4k|web-?dl|blu-?ray|hdrip|webrip|dual audio|hindi|\[).*$/i,"");return s.replace(/[\s\-–:|(\[]+$/,"").trim()||String(t||"")}
 function vegaMapPost(x,p,i){return {id:x.id||x.link||`${p.value}-${i}`,title:vegaCleanTitle(x.title||x.name)||"Untitled",image:x.image||x.poster||x.posterUrl||"",background:x.background||x.image||x.poster||"",description:x.description||x.plot||"",releaseInfo:x.releaseInfo||x.year||vegaYearOf(x.title)||"",type:x.type||"movie",link:x.link||x.url||x.id,source:"vega",providerKey:p.key,providerValue:p.value,_vegaProvider:true}}
 
@@ -3642,7 +3644,7 @@ function vegaSeasonRe(se){return new RegExp(`(?:season\\s*0*${se}(?!\\d)|(?<![a-
 
 // Resolve a provider post link to playable streams: getMeta -> linkList -> (getEpisodes) -> getStream.
 async function vegaResolveStreams(p,postLink,opt={}){
-  const se=+opt.se||0,ep=+opt.ep||1;
+  const se=+opt.se||0,ep=+opt.ep||1,isDl=!!opt.isDownload;
   const meta=await vegaGetMeta(p,postLink);
   const list=Array.isArray(meta.linkList)?meta.linkList.filter(Boolean):[];
   const qOf=e=>vegaQualityOf(`${e.quality||""} ${e.title||""}`);
@@ -3665,7 +3667,7 @@ async function vegaResolveStreams(p,postLink,opt={}){
   }
   const uniqTasks=tasks.filter((t,i)=>tasks.findIndex(x=>x.link===t.link)===i).slice(0,5);
   if(!uniqTasks.length)throw new Error(`no ${se?"episode":"download"} links found`);
-  const res=await Promise.allSettled(uniqTasks.map(t=>vegaMem(VEGA_MEM.stream,p.key+"|"+t.link,10*60*1000,()=>vegaGetStreamRaw(p,t.link,t.type))));
+  const res=await Promise.allSettled(uniqTasks.map(t=>vegaMem(VEGA_MEM.stream,p.key+"|"+(isDl?"dl|":"")+t.link,10*60*1000,()=>vegaGetStreamRaw(p,t.link,t.type,isDl))));
   let streams=[];const seenU=new Set();
   res.forEach((r,i)=>{
     if(r.status!=="fulfilled"){LAST_VEGA_ERR=`${p.display_name}: ${String(r.reason&&r.reason.message||r.reason).slice(0,90)}`;return}
@@ -3715,12 +3717,12 @@ async function resolveVegaProviders(title,year){
   return ordered;
 }
 // Used by requestPlay() for versions created above.
-async function vegaRequestPlay(v,se,ep){
+async function vegaRequestPlay(v,se,ep,isDl){
   const p=vegaFind(v.vegaKey);
   if(!p||!p.installed){LAST_VEGA_ERR="Vega provider is no longer installed";return null}
   try{
     let type="movie";try{type=D&&D.type==="series"?"series":"movie"}catch(_){}
-    const streams=await vegaResolveStreams(p,v.vegaLink||v.subjectId,{type,se,ep});
+    const streams=await vegaResolveStreams(p,v.vegaLink||v.subjectId,{type,se,ep,isDownload:!!isDl});
     if(!streams.length)return null;
     return {code:0,data:{hasResource:true,streams}};
   }catch(e){LAST_VEGA_ERR=`${p.display_name}: ${String(e&&e.message||e).replace(/\s+/g," ").slice(0,90)}`;LOG.push("Vega: "+LAST_VEGA_ERR);return null}

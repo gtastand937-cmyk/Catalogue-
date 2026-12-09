@@ -232,39 +232,52 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getFileSize(id: Int, urlStr: String, base: String) {
+        fun getFileSize(id: Int, urlStr: String, base: String, headersJson: String) {
             thread {
                 var size = -1L
                 try {
+                    // Provider headers (Referer, Cookie...) override the defaults, as in the downloader
+                    val hdrs = try { JSONObject(headersJson) } catch (_: Exception) { JSONObject() }
+                    fun HttpURLConnection.applyHeaders() {
+                        setRequestProperty("User-Agent", UA)
+                        if (base.isNotEmpty()) {
+                            setRequestProperty("Referer", "$base/")
+                            setRequestProperty("Origin", base)
+                        }
+                        hdrs.keys().forEach { k -> setRequestProperty(k, hdrs.optString(k)) }
+                    }
+                    // A web page's length is not the file's length
+                    fun isPage(ct: String?): Boolean {
+                        val t = (ct ?: "").lowercase()
+                        return t.startsWith("text/") || t.contains("html") || t.contains("json")
+                    }
                     val c = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                         requestMethod = "HEAD"
                         connectTimeout = 8000
                         readTimeout = 8000
                         instanceFollowRedirects = true
-                        setRequestProperty("User-Agent", UA)
-                        setRequestProperty("Referer", "$base/")
-                        setRequestProperty("Origin", base)
+                        applyHeaders()
                     }
                     c.connect()
-                    size = c.contentLengthLong
+                    size = if (c.responseCode in 200..299 && !isPage(c.contentType)) c.contentLengthLong else -1L
                     c.disconnect()
                     if (size <= 0L) {
                         val c2 = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                             connectTimeout = 8000
                             readTimeout = 8000
                             instanceFollowRedirects = true
-                            setRequestProperty("User-Agent", UA)
-                            setRequestProperty("Referer", "$base/")
-                            setRequestProperty("Origin", base)
+                            applyHeaders()
                             setRequestProperty("Range", "bytes=0-0")
                         }
                         c2.connect()
-                        val cr = c2.getHeaderField("Content-Range") ?: ""
-                        val slash = cr.lastIndexOf('/')
-                        if (slash >= 0) {
-                            size = cr.substring(slash + 1).trim().toLongOrNull() ?: -1L
+                        if (c2.responseCode in 200..299 && !isPage(c2.contentType)) {
+                            val cr = c2.getHeaderField("Content-Range") ?: ""
+                            val slash = cr.lastIndexOf('/')
+                            if (slash >= 0) {
+                                size = cr.substring(slash + 1).trim().toLongOrNull() ?: -1L
+                            }
+                            if (size <= 0L) size = c2.contentLengthLong
                         }
-                        if (size <= 0L) size = c2.contentLengthLong
                         c2.disconnect()
                     }
                 } catch (_: Exception) {
