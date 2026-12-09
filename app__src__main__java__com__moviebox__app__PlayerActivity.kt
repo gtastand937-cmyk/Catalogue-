@@ -325,7 +325,28 @@ class PlayerActivity : AppCompatActivity() {
         load(startPos)
     }
 
+    // Decoder capabilities, checked once. Empty/false if the query fails.
+    private fun deviceDecodes(mime: String): Boolean = try {
+        MediaCodecUtil.getDecoderInfos(mime, false, false).isNotEmpty()
+    } catch (_: MediaCodecUtil.DecoderQueryException) {
+        false
+    }
+
+    private val hasDolbyVisionDecoder by lazy { deviceDecodes("video/dolby-vision") }
+
+    // True when the stream's own metadata says it is Dolby Vision (tags come from the provider JSON)
+    private fun isDolbyVisionSource(i: Int): Boolean {
+        val tags = srcInfo[sources[i].first]?.optString("tags").orEmpty()
+        return tags.contains("dolby", ignoreCase = true) || tags.contains("DV", ignoreCase = false)
+    }
+
+    // Streams the device is known not to decode go last, so a playable one is tried first.
+    private fun likelyUnplayable(i: Int): Boolean =
+        !hasDolbyVisionDecoder && isDolbyVisionSource(i)
+
     private fun rebuildOrder() {
+        // A new source list gets a fresh decoder attempt
+        fallbackSoftware = false
         // When HDR is off we strongly prefer ≤1080p
         val rank = { q: Int ->
             when {
@@ -337,6 +358,7 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
         order = sources.indices.sortedWith(compareBy<Int>(
+            { if (likelyUnplayable(it)) 1 else 0 },
             { rank(sources[it].third) },
             { if (sources[it].third in 1..1080) -sources[it].third else sources[it].third }
         ))
@@ -835,6 +857,7 @@ class PlayerActivity : AppCompatActivity() {
                         oi = order.indexOf(t).coerceAtLeast(0)
                         vi = 0
                         busyRetries = 0
+                        fallbackSoftware = false
                         load(player?.currentPosition ?: 0L)
                     }
                 }
@@ -952,6 +975,8 @@ class PlayerActivity : AppCompatActivity() {
 
     private fun nextQuality(at: Long, msg: String) {
         busyRetries = 0
+        // Each stream gets its own decoder attempt; don't carry the software fallback over
+        fallbackSoftware = false
         if (oi < order.size - 1) {
             oi++; si = order[oi]; vi = 0
             say(msg)
@@ -1030,7 +1055,8 @@ class PlayerActivity : AppCompatActivity() {
                 val lastOption = oi >= order.size - 1
                 playerView.post {
                     when {
-                        videoBad && !fallbackSoftware -> {
+                        // Software decoders can't do Dolby Vision either, so only retry for other codecs
+                        videoBad && !fallbackSoftware && vm != "dolby-vision" -> {
                             fallbackSoftware = true
                             say("Video codec ($vm) isn't supported by hardware → trying software decoder")
                             load(at)
@@ -1074,7 +1100,14 @@ class PlayerActivity : AppCompatActivity() {
                         (httpCode == 401 || httpCode == 403) && vi < 3 -> {
                             vi++; load(at)
                         }
-                        else -> nextQuality(at, "Couldn't load this stream. Trying another…")
+                        else -> {
+                            android.util.Log.e(
+                                "UHD",
+                                "stream failed code=${error.errorCodeName} http=$httpCode url=${sources.getOrNull(si)?.first}",
+                                error
+                            )
+                            nextQuality(at, "Couldn't load this stream. Trying another…")
+                        }
                     }
                 }
             }
